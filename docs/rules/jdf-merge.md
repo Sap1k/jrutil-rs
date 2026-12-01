@@ -1025,6 +1025,14 @@ or `alias_of` column; the reviewer adds them.
 - **Constants:** none.
 - **Diagnostic:** none.
 - **Proposed verdict:** port.
+- **Ported with a change (2026-12):** a detour published to the last day of the timetable year
+  is also open-ended against a later-starting version that ends on or after that day. CIS
+  publishes year-long detours to the GVD change and leaves them there when the carrier ends them
+  early with a regular version published into the next year; the equal-end test then never
+  matched and the stale detour hid the new version to the year end (552681/684/685 to
+  Vědomice,most from 28 Nov 2026; 41 licences in the 1 Dec 2026 exports). A detour published
+  to a date past the year end stays bounded. Pinned by `r245_a_detour_to_the_year_end_yields_…`
+  and `r245_a_detour_past_the_year_end_keeps_priority_…`.
 
 #### JDF-R246 — Batch-date priority
 - **What:** `hasPriority(r, o)` = `(dp(r,o) && (not dp(o,r) || date(o) < date(r))) || (not

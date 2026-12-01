@@ -31,7 +31,10 @@ pub const R244: Rule = Rule {
 };
 
 /// A detour outranks other versions, except an open-ended detour against a version published
-/// later with the same end: such a detour lasts only until the next version starts.
+/// later with the same end: such a detour lasts only until the next version starts. A detour
+/// published to the last day of the timetable year is open-ended in the same way against a
+/// later version that runs at least that long (CIS leaves year-long detours to the timetable
+/// change after the carrier has published the regular version that ends them).
 pub const R245: Rule = Rule {
     id: "JDF-R245",
     summary: "A detour has priority unless it ends with a later-starting version",
@@ -125,23 +128,26 @@ fn mask(version: &Version, code_sets: &CodeSets, jdf: &crate::Policy) -> u8 {
     })
 }
 
-/// R245.
-fn detour_priority(r: &Version, o: &Version) -> bool {
-    r.route.detour
-        && !(end_of(r) == end_of(o) && r.route.timetable_valid_from < o.route.timetable_valid_from)
+/// R245; `year_end` is the last day of the timetable year.
+fn detour_priority(r: &Version, o: &Version, year_end: Date) -> bool {
+    let ends_with = end_of(r) == end_of(o) || (end_of(r) == year_end && end_of(o) >= year_end);
+    r.route.detour && !(ends_with && r.route.timetable_valid_from < o.route.timetable_valid_from)
 }
 
 /// R246.
-fn has_priority(r: &Version, o: &Version) -> bool {
-    let (rd, od) = (detour_priority(r, o), detour_priority(o, r));
+fn has_priority(r: &Version, o: &Version, year_end: Date) -> bool {
+    let (rd, od) = (
+        detour_priority(r, o, year_end),
+        detour_priority(o, r, year_end),
+    );
     (rd && (!od || o.created < r.created)) || (!od && o.created < r.created)
 }
 
 /// R247; `ri`, `oi` are the versions' places in batch order.
-fn beats(r: &Version, ri: usize, o: &Version, oi: usize) -> bool {
-    if has_priority(r, o) {
+fn beats(r: &Version, ri: usize, o: &Version, oi: usize, year_end: Date) -> bool {
+    if has_priority(r, o, year_end) {
         true
-    } else if has_priority(o, r) {
+    } else if has_priority(o, r, year_end) {
         false
     } else if r.route.timetable_valid_from != o.route.timetable_valid_from {
         r.route.timetable_valid_from > o.route.timetable_valid_from
@@ -153,10 +159,11 @@ fn beats(r: &Version, ri: usize, o: &Version, oi: usize) -> bool {
 }
 
 /// R244–R247 for the versions of one licence (indexes in batch order); returns each version's
-/// won intervals.
+/// won intervals. `year_end` is the last day of the timetable year (R245).
 fn won_intervals(
     versions: &[Version],
     licence: &[usize],
+    year_end: Date,
     code_sets: &CodeSets,
     jdf: &crate::Policy,
 ) -> HashMap<usize, Vec<(Date, Date)>> {
@@ -212,7 +219,15 @@ fn won_intervals(
                 continue;
             }
             winner = match winner {
-                Some(best) if !beats(version, head(unit), &versions[head(best)], head(best)) => {
+                Some(best)
+                    if !beats(
+                        version,
+                        head(unit),
+                        &versions[head(best)],
+                        head(best),
+                        year_end,
+                    ) =>
+                {
                     Some(best)
                 }
                 _ => Some(unit),
@@ -254,7 +269,13 @@ pub(crate) fn resolve(
     }
     let mut won: HashMap<usize, Vec<(Date, Date)>> = HashMap::new();
     for indexes in licences.values() {
-        won.extend(won_intervals(&versions, indexes, code_sets, jdf));
+        won.extend(won_intervals(
+            &versions,
+            indexes,
+            horizon.end(),
+            code_sets,
+            jdf,
+        ));
     }
 
     let (start, end) = (horizon.start(), horizon.end());

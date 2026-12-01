@@ -104,6 +104,41 @@ fn r245_a_bounded_detour_keeps_priority_over_a_later_regular_version() {
 }
 
 #[test]
+fn r245_a_detour_to_the_year_end_yields_to_a_later_version_into_the_next_year() {
+    // Line 552681, 2026: a year-long detour published to the timetable change, ended by a
+    // regular version from 28 November published for the next year too.
+    let year_end = d(12, 11);
+    let merged = merge(vec![
+        version("b1", true, date(2026, 12, 13), Some(year_end)),
+        version("b2", false, d(11, 27), Some(date(2028, 12, 9))),
+    ]);
+    assert_eq!(
+        won(&merged),
+        [
+            (true, vec![(date(2026, 12, 13), d(11, 26))]),
+            (false, vec![(d(11, 27), year_end)]),
+        ]
+    );
+}
+
+#[test]
+fn r245_a_detour_past_the_year_end_keeps_priority_over_a_later_version() {
+    // A detour published to a date after the timetable change is bounded, not open-ended.
+    let merged = merge(vec![
+        version("b1", false, date(2026, 12, 13), Some(d(12, 11))),
+        version("b2", true, d(5, 1), Some(d(12, 20))),
+        version("b3", false, d(6, 1), Some(date(2028, 12, 9))),
+    ]);
+    assert_eq!(
+        won(&merged),
+        [
+            (false, vec![(date(2026, 12, 13), d(4, 30))]),
+            (true, vec![(d(5, 1), d(12, 11))]),
+        ]
+    );
+}
+
+#[test]
 fn r247_a_year_long_special_day_version_does_not_hide_later_regular_versions() {
     // "A year-long special-day version does not hide later regular versions".
     let merged = merge(vec![
