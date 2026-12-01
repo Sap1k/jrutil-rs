@@ -132,6 +132,12 @@ impl Horizon {
         Self::new(start, end)
     }
 
+    /// The timetable year `year` and the first `days` days of the next one: a build made in
+    /// the last days before the timetable change still covers the days after it.
+    pub fn gvd_extended(year: i16, days: u16) -> Result<Self, HorizonError> {
+        Self::gvd(year)?.widened(0, days)
+    }
+
     /// The same horizon with `before` and `after` extra days, for sources whose runs start
     /// the day before their service date or end past the last one.
     pub fn widened(self, before: u16, after: u16) -> Result<Self, HorizonError> {
@@ -218,5 +224,24 @@ mod tests {
             (wide.start(), wide.end()),
             (date(2025, 12, 13), date(2026, 12, 14))
         );
+    }
+
+    #[test]
+    fn extended_gvd_reaches_into_the_next_year() {
+        let gvd = Horizon::gvd_extended(2026, 7).unwrap();
+        assert_eq!(
+            (gvd.start(), gvd.end()),
+            (date(2025, 12, 14), date(2026, 12, 19))
+        );
+    }
+
+    #[test]
+    fn a_week_into_the_next_year_fits_every_year_with_the_rail_margins() {
+        // A 53-week year (the second December Sunday moving from the 8th to the 14th) is the
+        // longest: 371 days, 380 with the week and a day on either side.
+        for year in 2020..=2060 {
+            let horizon = Horizon::gvd_extended(year, 7).and_then(|gvd| gvd.widened(1, 1));
+            assert!(horizon.is_ok(), "GVD {year}: {horizon:?}");
+        }
     }
 }

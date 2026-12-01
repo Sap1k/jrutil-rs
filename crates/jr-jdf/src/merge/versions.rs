@@ -64,7 +64,8 @@ pub const R248: Rule = Rule {
 };
 
 /// The GVD change is a hard cutover: a won interval ending before the reference date or the
-/// year's start, or starting after its end, is dropped; the rest are clamped to the year. Dates
+/// horizon's start, or starting after its end, is dropped; the rest are clamped to the horizon
+/// (the year, plus the next year's first days when the build is extended, R200). Dates
 /// before the reference date inside a kept interval stay. A version left without dates is
 /// dropped (expired or next year), a clamped one diagnosed.
 pub const R249: Rule = Rule {
@@ -251,9 +252,12 @@ fn won_intervals(
 }
 
 /// R243–R249, the trips' running days (R255–R267) and R254 over every version (in batch order).
+/// `year_end` is the last day of the timetable year (R245); an extended horizon ends after it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve(
     mut versions: Vec<Version>,
     horizon: Horizon,
+    year_end: Date,
     reference: Date,
     holidays: &Holidays,
     code_sets: &CodeSets,
@@ -269,13 +273,7 @@ pub(crate) fn resolve(
     }
     let mut won: HashMap<usize, Vec<(Date, Date)>> = HashMap::new();
     for indexes in licences.values() {
-        won.extend(won_intervals(
-            &versions,
-            indexes,
-            horizon.end(),
-            code_sets,
-            jdf,
-        ));
+        won.extend(won_intervals(&versions, indexes, year_end, code_sets, jdf));
     }
 
     let (start, end) = (horizon.start(), horizon.end());
@@ -319,10 +317,7 @@ pub(crate) fn resolve(
             }
             if bounded.is_empty() {
                 let (code, why) = if next_year {
-                    (
-                        "jdf_version_next_gvd",
-                        "valid only after the timetable year",
-                    )
+                    ("jdf_version_next_gvd", "valid only after the build horizon")
                 } else {
                     ("jdf_version_expired", "expired before the reference date")
                 };

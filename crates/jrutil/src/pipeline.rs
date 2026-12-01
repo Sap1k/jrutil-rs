@@ -222,6 +222,7 @@ pub fn czptt(spec: &CzpttSpec, options: &RunOptions) -> Result<(), BuildError> {
         &sources.catalog,
         &evidence.point_names(),
         year,
+        spec.extend_days,
         &rail_policy,
         &mut diagnostics,
     )?;
@@ -279,7 +280,12 @@ pub fn czptt(spec: &CzpttSpec, options: &RunOptions) -> Result<(), BuildError> {
 
     let publish: PublishPolicy = policy("publish.toml");
     let snapshot_digest = digest_of_lines(&sources.inputs);
+    let extend = spec.extend_days.to_string();
     let mut build_inputs: Vec<(&str, &str)> = vec![("national-czptt", &snapshot_digest)];
+    // Absent when zero, so builds without an extension keep their spec digest.
+    if spec.extend_days > 0 {
+        build_inputs.push(("extend-days", &extend));
+    }
     let mut source_entries = vec![SourceEntry {
         source_id: "national-czptt".to_owned(),
         payload_sha256: snapshot_digest.clone(),
@@ -388,6 +394,7 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
             names: &identity_names,
             jdf: &jdf_policy,
             timetable_year: spec.timetable_year,
+            extend_days: spec.extend_days,
             reference_date: spec.reference_date,
         },
         &merge_policy,
@@ -593,12 +600,17 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
     let publish: PublishPolicy = policy("publish.toml");
     let inputs_digest = digest_of_lines(&inputs);
     let year = spec.timetable_year.to_string();
+    let extend = spec.extend_days.to_string();
     let reference = spec.reference_date.to_string();
     let mut build_inputs: Vec<(&str, &str)> = vec![
         ("national-jdf", &inputs_digest),
         ("timetable-year", &year),
         ("reference-date", &reference),
     ];
+    // Absent when zero, so builds without an extension keep their spec digest.
+    if spec.extend_days > 0 {
+        build_inputs.push(("extend-days", &extend));
+    }
     let mut source_entries = vec![SourceEntry {
         source_id: "national-jdf".to_owned(),
         payload_sha256: inputs_digest.clone(),

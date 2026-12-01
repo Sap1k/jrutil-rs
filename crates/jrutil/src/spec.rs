@@ -94,6 +94,10 @@ pub struct JdfSpec {
     /// The reviewed route rules directory.
     pub route_rules: Option<PathBuf>,
     pub timetable_year: i16,
+    /// Days of the next timetable year the build also covers, for builds made just before
+    /// the timetable change.
+    #[serde(default)]
+    pub extend_days: u16,
     /// The day the build is for: it decides between overlapping line versions.
     pub reference_date: Date,
     /// The package directory to write; it must not exist.
@@ -185,6 +189,9 @@ pub struct CzpttSpec {
     pub output: PathBuf,
     /// The timetable year; the snapshot's own when absent.
     pub timetable_year: Option<i16>,
+    /// Days of the next timetable year the build also covers.
+    #[serde(default)]
+    pub extend_days: u16,
     /// Route shapes from the map-matching companion; none are generated without it.
     pub shapes: Option<ShapesSpec>,
     /// Regional feeds whose train trip IDs key the national trains (OVL-R132).

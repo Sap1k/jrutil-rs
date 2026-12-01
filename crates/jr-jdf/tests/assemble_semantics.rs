@@ -353,6 +353,35 @@ fn r462_r463_r464_r465_restrictions_on_route_stops_and_calls() {
 }
 
 #[test]
+fn r463_versions_of_one_line_share_a_route_stop_restriction() {
+    // Two versions of the line both write A at route stop 1: one restriction over both
+    // versions' calls, not two equal ones.
+    let version = |name: &str, from, to| {
+        let mut builder = batch(name)
+            .stop(stop("Alfa", None, None))
+            .stop(stop("Beta", None, None))
+            .stop(stop("Gama", None, None))
+            .route(LICENCE, from, Some(to), false)
+            .trip(LICENCE, 1, &[]);
+        let a = builder.code("A");
+        let mut batch: FixedBatch = builder.build();
+        batch.batch.route_stops[0].attributes[0] = Some(a);
+        batch
+    };
+    let date = jiff::civil::date;
+    let (assembled, _) = assemble(vec![
+        version("a", date(2025, 12, 14), date(2026, 5, 31)),
+        version("b", date(2026, 6, 1), date(2026, 12, 12)),
+    ]);
+    let restrictions = &assembled.timetable.restrictions;
+    assert_eq!(restrictions.len(), 1);
+    assert!(matches!(
+        &restrictions[0].scope,
+        RestrictionScope::RouteStop { calls, .. } if calls.len() == 2
+    ));
+}
+
+#[test]
 fn the_builtin_assembly_policy_loads() {
     let policy = jr_jdf::assemble::Policy::builtin();
     assert_eq!(

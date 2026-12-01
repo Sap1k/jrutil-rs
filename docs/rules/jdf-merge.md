@@ -292,6 +292,10 @@ or `alias_of` column; the reviewer adds them.
   `2000..9999` (input validation).
 - **Diagnostic:** fatal argument error.
 - **Proposed verdict:** port. The horizon of every `DateSet` is these bounds.
+- **Extension (Rust):** the build spec's `extend_days` (default 0) adds that many days of the
+  next GVD to the horizon (`Horizon::gvd_extended`). Oběhy sets 7 in the last 7 days before the
+  change, so a feed taken then still covers the first week after it; from the change day the
+  build is the new GVD alone.
 
 #### JDF-R201 — Default reference date and GVD year (Oběhy)
 - **What:** `reference_date = config.reference_date or prague_today()` (date in
@@ -315,7 +319,8 @@ or `alias_of` column; the reviewer adds them.
 - **Pinned by:** none.
 - **Constants:** none.
 - **Diagnostic:** fatal argument error.
-- **Proposed verdict:** port as build-spec validation.
+- **Proposed verdict:** port as build-spec validation. In Rust the bounds are the horizon,
+  extension included (R200): `MergeError::ReferenceDate`.
 
 #### JDF-R203 — Batch order
 - **What:** for each `<JDF-in-dir>` argument in command-line order, `Jdf.findJdfBatchPaths dir |>
@@ -1033,6 +1038,8 @@ or `alias_of` column; the reviewer adds them.
   Vědomice,most from 28 Nov 2026; 41 licences in the 1 Dec 2026 exports). A detour published
   to a date past the year end stays bounded. Pinned by `r245_a_detour_to_the_year_end_yields_…`
   and `r245_a_detour_past_the_year_end_keeps_priority_…`.
+  The year end is the GVD's own also in a build extended into the next year (R200):
+  `r245_an_extended_build_still_reads_the_timetable_years_own_end`.
 
 #### JDF-R246 — Batch-date priority
 - **What:** `hasPriority(r, o)` = `(dp(r,o) && (not dp(o,r) || date(o) < date(r))) || (not
@@ -1097,6 +1104,9 @@ or `alias_of` column; the reviewer adds them.
   gvdStart || validTo > gvdEnd` → clamped to `[max(validFrom, gvdStart), min(validTo, gvdEnd)]`.
   Dates before the reference date inside the GVD are kept. "Open-ended" validity is a far-future
   `validTo` (e.g. `31122099` in the test) and is clamped like any other.
+  In Rust `gvdStart`/`gvdEnd` are the horizon's bounds, so with an extension (R200) the next
+  GVD's versions keep its first days and `jdf_version_next_gvd` drops only those starting after
+  the horizon.
 - **Where:** `boundValidity` (549–577).
 - **Why:** comment: "The GVD change is a hard cutover, so validity past its end (often open-ended
   on international lines) is never real. Run after overlap resolution, which needs every

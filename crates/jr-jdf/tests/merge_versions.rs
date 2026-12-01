@@ -122,6 +122,25 @@ fn r245_a_detour_to_the_year_end_yields_to_a_later_version_into_the_next_year() 
 }
 
 #[test]
+fn r245_an_extended_build_still_reads_the_timetable_years_own_end() {
+    // The same detour in a build bridging into the next year: the horizon ends a week later,
+    // but the detour still ends on the timetable year's last day and yields.
+    let year_end = d(12, 11);
+    let batches = vec![
+        version("b1", true, date(2026, 12, 13), Some(year_end)),
+        version("b2", false, d(11, 27), Some(date(2028, 12, 9))),
+    ];
+    let (merged, _) = merge_extended(2027, 7, date(2026, 12, 13), batches, &Registry::empty());
+    assert_eq!(
+        won(&merged),
+        [
+            (true, vec![(date(2026, 12, 13), d(11, 26))]),
+            (false, vec![(d(11, 27), d(12, 18))]),
+        ]
+    );
+}
+
+#[test]
 fn r245_a_detour_past_the_year_end_keeps_priority_over_a_later_version() {
     // A detour published to a date after the timetable change is bounded, not open-ended.
     let merged = merge(vec![
@@ -267,6 +286,30 @@ fn r249_validity_is_bounded_to_the_timetable_year_from_the_reference_date() {
         [(false, vec![(date(2026, 9, 29), date(2026, 12, 12))])]
     );
     assert_eq!(count(&diagnostics, "jdf_version_expired"), 1);
+    assert_eq!(count(&diagnostics, "jdf_version_next_gvd"), 1);
+    assert_eq!(count(&diagnostics, "jdf_version_clamped"), 1);
+}
+
+#[test]
+fn r249_an_extended_build_keeps_the_next_years_first_days() {
+    // A build a few days before the timetable change covers the first week of the next year:
+    // the old version runs out on the year's last day, the next year's version is clamped to
+    // the week, and a version starting after it is left to later builds.
+    let batches = vec![
+        version("b1", false, date(2026, 6, 1), Some(date(2026, 12, 12))),
+        version("b2", false, date(2026, 12, 13), Some(date(2027, 6, 30))),
+        version("b3", false, date(2026, 12, 27), None),
+    ];
+    let (merged, diagnostics) =
+        merge_extended(2026, 7, date(2026, 12, 8), batches, &Registry::empty());
+    assert_eq!(
+        won(&merged),
+        [
+            (false, vec![(date(2026, 6, 1), date(2026, 12, 12))]),
+            (false, vec![(date(2026, 12, 13), date(2026, 12, 19))]),
+        ]
+    );
+    assert_eq!(merged.horizon.end(), date(2026, 12, 19));
     assert_eq!(count(&diagnostics, "jdf_version_next_gvd"), 1);
     assert_eq!(count(&diagnostics, "jdf_version_clamped"), 1);
 }

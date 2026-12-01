@@ -160,6 +160,7 @@ fn r054_a_track_shows_its_name_only_when_published_and_a_bus_boards_at_the_bus_p
         &support::catalog(),
         &PointNames::new(),
         2026,
+        0,
         &policy,
         &mut diagnostics,
     )
@@ -222,6 +223,7 @@ fn r056_a_line_version_is_chosen_at_the_first_date() {
         &catalog,
         &PointNames::new(),
         2026,
+        0,
         &jr_czptt::Policy::builtin(),
         &mut diagnostics,
     )
@@ -347,6 +349,7 @@ fn r060_the_first_part_defines_a_shared_route() {
         &catalog,
         &PointNames::new(),
         2026,
+        0,
         &jr_czptt::Policy::builtin(),
         &mut diagnostics,
     )

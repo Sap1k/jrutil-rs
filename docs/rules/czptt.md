@@ -2243,12 +2243,16 @@ zone memberships (with calendar), transfers as trip-to-trip facts, per-entity di
 - **What:** a timetable message's running days (R065) that fall outside the timetable year's GVD
   window, widened by `horizon.days_before` / `horizon.days_after` days (Q2), are dropped. One
   diagnostic per message gives the number dropped. Cancellation days outside the window are
-  ignored (they cannot remove anything).
+  ignored (they cannot remove anything). With an extended horizon (the spec's `extend_days`,
+  JDF-R200), the next timetable year's paths run on past the horizon's end by design: those
+  days are counted in one feed-wide `czptt_dates_after_horizon` instead, and a path whose every
+  day lies after the end is left out without being reported as cancelled (R016).
 - **Where:** `jr-czptt` `merge.rs`.
 - **Why:** calendars may reach into the neighbouring timetable year; a `DateSet` describes only
   the horizon, and those days belong to the other year's build.
 - **Constants:** `czptt.horizon.days_before = 1`, `czptt.horizon.days_after = 1`.
-- **Diagnostic:** `czptt_dates_outside_horizon` (warning).
+- **Diagnostic:** `czptt_dates_outside_horizon` (warning); `czptt_dates_after_horizon` (info,
+  extended horizons only).
 
 #### CZPTT-R117 — Railway points of a trip part
 - **What:** after the parts are final (R041–R050), every non-passenger call of the path is added

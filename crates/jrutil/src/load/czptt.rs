@@ -1,9 +1,9 @@
 //! Reading a CZPTT source snapshot from disk.
 //!
 //! The snapshot is what the fetch step leaves: `sources.json` listing every object with its
-//! size and SHA-256, the annual archive (`annual/JR<year>.zip`), the change objects
-//! (`changes/<yyyy-mm>/*.xml.zip`, gzip despite the name), `kadr/catalog.json` and
-//! `sr70/SR70.csv`. Every object is checked against the manifest before it is read: the
+//! size and SHA-256, the annual archive (`<year>/annual/JR<year>.zip`), the change objects
+//! (`<year>/changes/<yyyy-mm>/*.xml.zip`, gzip despite the name), `kadr/catalog.json` and
+//! `sr70/SR70.csv`. A build bridging into the next timetable year holds both years' objects. Every object is checked against the manifest before it is read: the
 //! compiler builds from pinned inputs or not at all. Messages are decoded in parallel and
 //! returned in manifest order; putting them in application order is the compiler's job.
 

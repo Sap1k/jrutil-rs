@@ -47,10 +47,18 @@ pub fn compile(
     catalog: &Catalog,
     point_names: &PointNames,
     timetable_year: i16,
+    extend_days: u16,
     policy: &Policy,
     diagnostics: &mut Diagnostics,
 ) -> Result<Compiled, CompileError> {
-    let paths = paths(messages, catalog, timetable_year, policy, diagnostics)?;
+    let paths = paths(
+        messages,
+        catalog,
+        timetable_year,
+        extend_days,
+        policy,
+        diagnostics,
+    )?;
     let (timetable, summary, ids_days) =
         assemble::assemble(&paths, catalog, point_names, policy, diagnostics);
     Ok(Compiled {
@@ -191,22 +199,25 @@ pub enum CompileError {
     TimeZone { zone: Box<str>, message: String },
 }
 
-/// Orders and merges the messages, then normalizes and segments every surviving path.
+/// Orders and merges the messages, then normalizes and segments every surviving path. The
+/// horizon is the timetable year and `extend_days` of the next one, widened by the policy
+/// margins (R116).
 pub fn paths(
     messages: Vec<SourceMessage>,
     catalog: &Catalog,
     timetable_year: i16,
+    extend_days: u16,
     policy: &Policy,
     diagnostics: &mut Diagnostics,
 ) -> Result<Paths, CompileError> {
-    let horizon = Horizon::gvd(timetable_year)
+    let horizon = Horizon::gvd_extended(timetable_year, extend_days)
         .and_then(|gvd| gvd.widened(policy.horizon.days_before, policy.horizon.days_after))
         .map_err(|source| CompileError::Horizon {
             year: timetable_year,
             source,
         })?;
     let ordered = order::order(messages, policy, diagnostics)?;
-    let merged = merge::merge(ordered, horizon, policy, diagnostics);
+    let merged = merge::merge(ordered, horizon, extend_days > 0, policy, diagnostics);
 
     // R026: `surviving` is in PA order; each path reports into its own sink and the sinks are
     // appended in that order, so neither output nor diagnostics depend on scheduling.

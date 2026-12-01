@@ -88,7 +88,9 @@ pub const R235: Rule = Rule {
 pub enum MergeError {
     #[error("no timetable year {0}")]
     Year(i16),
-    #[error("the reference date {date} is outside the timetable year {year} ({start}..={end})")]
+    #[error(
+        "the reference date {date} is outside the horizon of timetable year {year} ({start}..={end})"
+    )]
     ReferenceDate {
         date: Date,
         year: i16,
@@ -125,6 +127,8 @@ pub struct MergeContext<'a> {
     /// The batch and calendar policy (`policy/jdf.toml`).
     pub jdf: &'a crate::Policy,
     pub timetable_year: i16,
+    /// How many days of the next timetable year the build also covers (R200).
+    pub extend_days: u16,
     pub reference_date: Date,
 }
 
@@ -410,7 +414,8 @@ impl std::fmt::Debug for Merger<'_> {
 impl<'a> Merger<'a> {
     pub fn new(context: MergeContext<'a>, policy: &'a Policy) -> Result<Merger<'a>, MergeError> {
         let year = context.timetable_year;
-        let horizon = Horizon::gvd(year).map_err(|_| MergeError::Year(year))?;
+        let horizon =
+            Horizon::gvd_extended(year, context.extend_days).map_err(|_| MergeError::Year(year))?;
         if !horizon.contains(context.reference_date) {
             return Err(MergeError::ReferenceDate {
                 date: context.reference_date,
@@ -495,9 +500,12 @@ impl<'a> Merger<'a> {
             last: _,
         } = self;
         let holidays = crate::holidays::Holidays::new(context.jdf, horizon);
+        // R245 reads the timetable year's own end, not the extension's (R200).
+        let year_end = Horizon::gvd(context.timetable_year).map_or(horizon.end(), Horizon::end);
         let survivors = versions::resolve(
             versions,
             horizon,
+            year_end,
             context.reference_date,
             &holidays,
             &code_sets,

@@ -244,11 +244,17 @@ pub fn catalog() -> Catalog {
 }
 
 pub fn compile(messages: Vec<SourceMessage>) -> (Paths, Diagnostics) {
+    compile_extended(messages, 0)
+}
+
+/// Compiles over GVD 2026 and `extend_days` of GVD 2027.
+pub fn compile_extended(messages: Vec<SourceMessage>, extend_days: u16) -> (Paths, Diagnostics) {
     let mut diagnostics = Diagnostics::new();
     let paths = jr_czptt::paths(
         messages,
         &catalog(),
         2026,
+        extend_days,
         &Policy::builtin(),
         &mut diagnostics,
     )
@@ -299,6 +305,7 @@ pub fn compile_named(messages: Vec<SourceMessage>, names: &PointNames) -> (Compi
         &catalog(),
         names,
         2026,
+        0,
         &Policy::builtin(),
         &mut diagnostics,
     )

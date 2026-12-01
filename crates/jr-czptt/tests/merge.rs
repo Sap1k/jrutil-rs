@@ -141,6 +141,7 @@ fn r003_r007_r012_different_payloads_for_one_pa_stop_the_build() {
         ],
         &catalog(),
         2026,
+        0,
         &Policy::builtin(),
         &mut diagnostics,
     );
@@ -279,4 +280,30 @@ fn r116_running_days_outside_the_widened_horizon_are_dropped() {
     let outside = messages_of(&diagnostics, "czptt_dates_outside_horizon");
     assert_eq!(outside.len(), 1);
     assert!(outside[0].starts_with("1 "));
+}
+
+#[test]
+fn r116_an_extended_horizon_leaves_the_next_years_later_days_without_warnings() {
+    // GVD 2026 and a week of 2027 end on 2026-12-19, one more day with the margin.
+    let mut early = simple("1");
+    early.calendar = calendar(date(2026, 12, 18), Some(date(2026, 12, 25)), "11111111");
+    let mut late = simple("2");
+    late.calendar = calendar(date(2026, 12, 27), Some(date(2026, 12, 28)), "11");
+    let (paths, diagnostics) = compile_extended(vec![annual(1, early), annual(2, late)], 7);
+    assert_eq!(paths.horizon.end(), date(2026, 12, 20));
+    assert_eq!(
+        dates(&paths, 0),
+        [date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 20)]
+    );
+    assert_eq!(paths.cancelled.len(), 0);
+    assert!(messages_of(&diagnostics, "czptt_dates_outside_horizon").is_empty());
+    assert!(messages_of(&diagnostics, "czptt_path_cancelled").is_empty());
+    let after = messages_of(&diagnostics, "czptt_dates_after_horizon");
+    assert_eq!(after.len(), 1);
+    assert!(
+        after[0].starts_with("7 running days after 2026-12-20"),
+        "{}",
+        after[0]
+    );
+    assert!(after[0].ends_with("1 paths run only then"), "{}", after[0]);
 }

@@ -1409,6 +1409,10 @@ also claims the date-bitmap rules, the architect decides the owner (Q1).
 - **Diagnostic:** none.
 - **Proposed verdict:** port; the model holds the restriction against (version, route stop) and
   the route-stop pass maps it to slots (serving §7.6).
+- **Rust:** versions of one line share its route and route stops, so a group several surviving
+  versions write at one route stop is one restriction over all their calls. Two equal ones would
+  publish the same `restriction_id`; that broke a build once the next GVD's versions were kept
+  next to the current ones (JDF-R200 extension).
 
 #### JDF-R464 — Trip-call restrictions
 - **What:** per call whose own attributes carry exclusion codes: trip not retained → ID

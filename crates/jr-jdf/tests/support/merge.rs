@@ -359,6 +359,17 @@ pub fn merge_at(
     batches: Vec<FixedBatch>,
     registry: &Registry,
 ) -> (Merged, Diagnostics) {
+    merge_extended(year, 0, reference, batches, registry)
+}
+
+/// Merges over GVD `year` and `extend_days` of the next one.
+pub fn merge_extended(
+    year: i16,
+    extend_days: u16,
+    reference: Date,
+    batches: Vec<FixedBatch>,
+    registry: &Registry,
+) -> (Merged, Diagnostics) {
     let names = names();
     let jdf = jr_jdf::Policy::builtin();
     let mut diagnostics = Diagnostics::new();
@@ -369,6 +380,7 @@ pub fn merge_at(
             names: &names,
             jdf: &jdf,
             timetable_year: year,
+            extend_days,
             reference_date: reference,
         },
         &merge::Policy::builtin(),

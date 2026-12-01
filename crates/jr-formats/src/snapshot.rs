@@ -29,10 +29,10 @@ pub struct Object {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ObjectKind {
-    /// `annual_zip`: a ZIP of XML messages (`annual/JRyyyy.zip`).
+    /// `annual_zip`: a ZIP of XML messages (`<year>/annual/JRyyyy.zip`).
     AnnualZip,
-    /// `monthly_gzip`: one gzip-compressed XML message (`changes/yyyy-mm/*.xml.zip`, gzip despite
-    /// the name).
+    /// `monthly_gzip`: one gzip-compressed XML message (`<year>/changes/yyyy-mm/*.xml.zip`, gzip
+    /// despite the name).
     MonthlyGzip,
 }
 

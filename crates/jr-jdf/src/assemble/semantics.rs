@@ -85,7 +85,9 @@ pub const R462: Rule = Rule {
 };
 
 /// A group written on a version's route stop restricts every published call of its trips at
-/// that route stop; one with no such call is diagnosed.
+/// that route stop; one with no such call is diagnosed. Versions of one line share its route
+/// and route stops, so a group several of them write at one route stop is one restriction over
+/// all their calls.
 pub const R463: Rule = Rule {
     id: "JDF-R463",
     summary: "Route-stop exclusion codes restrict the version's calls at that stop",
@@ -171,6 +173,8 @@ pub(crate) fn build(
         timetable,
         ids: HashMap::new(),
     };
+    // R463: the route-stop restriction each source object became, by index.
+    let mut route_stop_restrictions: HashMap<Box<str>, usize> = HashMap::new();
     for (v, version) in merged.versions.iter().enumerate() {
         let trips: HashMap<u64, &PublishedTrip> = published.versions[v]
             .iter()
@@ -197,6 +201,7 @@ pub(crate) fn build(
                 &published.versions[v],
                 policy,
                 timetable,
+                &mut route_stop_restrictions,
                 diagnostics,
             );
         }
@@ -498,6 +503,7 @@ fn restrictions(
     published: &[PublishedTrip],
     policy: &Policy,
     timetable: &mut Timetable,
+    route_stop_restrictions: &mut HashMap<Box<str>, usize>,
     diagnostics: &mut Diagnostics,
 ) {
     let subject = version.subject();
@@ -538,6 +544,16 @@ fn restrictions(
                 );
                 continue;
             }
+            let source: Box<str> = source.into();
+            if let Some(&index) = route_stop_restrictions.get(&source) {
+                if let RestrictionScope::RouteStop { calls: known, .. } =
+                    &mut timetable.restrictions[index].scope
+                {
+                    *known = known.iter().copied().chain(calls).collect();
+                }
+                continue;
+            }
+            route_stop_restrictions.insert(source.clone(), timetable.restrictions.len());
             timetable.restrictions.push(Restriction {
                 group,
                 scope: RestrictionScope::RouteStop {
@@ -545,7 +561,7 @@ fn restrictions(
                     calls: calls.into(),
                 },
                 source_route_stop: row.route_stop_id.to_string().into(),
-                source_object: source.into(),
+                source_object: source,
             });
         }
     }

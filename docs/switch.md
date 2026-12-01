@@ -79,8 +79,9 @@ gazetteer = "<geodata>/gazetteer"
 osm = "<workdir>/osm/jdf-post-candidates.osm.pbf"
 registry = "<geodata>/registry"
 route_rules = "<geodata>/routes"
-timetable_year = 2027                      # the run's GVD year
-reference_date = "2026-12-01"              # the run's reference date
+timetable_year = 2026                      # the GVD in effect on the reference date
+reference_date = "2026-12-08"              # the run's reference date
+extend_days = 7                            # days of the next GVD; 0 outside the last week
 output = "rs/jdf"
 registry_candidates = "rs/stop-registry/stop-candidates.csv"
 

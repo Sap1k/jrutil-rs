@@ -52,7 +52,7 @@ pub(crate) const R081: Rule = Rule {
 /// last days); those days are outside what the timetable describes.
 pub(crate) const R116: Rule = Rule {
     id: "CZPTT-R116",
-    summary: "Running days outside the widened GVD horizon are dropped",
+    summary: "Running days outside the widened horizon are dropped",
 };
 
 /// A surviving path's message and running days.
@@ -74,6 +74,9 @@ struct Entry {
     dates: DateSet,
     start: Date,
     end: Date,
+    /// Every running day lies after an extended horizon: a path of the next timetable year
+    /// that starts after the days the build covers.
+    after_only: bool,
 }
 
 struct Days {
@@ -140,13 +143,17 @@ fn fault_diagnostic(fault: Fault, subject: &str, source_path: &str) -> Diagnosti
     .rule(R015)
 }
 
+/// `extended`: the horizon reaches into the next timetable year, whose paths run on past its
+/// end; those days are expected and only counted (R116).
 pub(crate) fn merge(
     ordered: Vec<Ordered>,
     horizon: Horizon,
+    extended: bool,
     policy: &Policy,
     diagnostics: &mut Diagnostics,
 ) -> MergeOutput {
     let mut paths: BTreeMap<Box<str>, Entry> = BTreeMap::new();
+    let mut after_days = 0usize;
     let mut unknown: BTreeMap<Box<str>, usize> = BTreeMap::new();
     for message in ordered {
         match message.payload {
@@ -162,7 +169,18 @@ pub(crate) fn merge(
                         continue;
                     }
                 };
+                let after = if extended {
+                    days.running
+                        .iter()
+                        .filter(|&&date| date > horizon.end())
+                        .count()
+                } else {
+                    0
+                };
+                let running = days.running.len();
                 let (dates, outside) = DateSet::from_dates(horizon, days.running);
+                after_days += after;
+                let outside = outside - after;
                 if outside > 0 {
                     diagnostics.push(
                         Diagnostic::new(
@@ -187,6 +205,7 @@ pub(crate) fn merge(
                         dates,
                         start: days.start,
                         end: days.end,
+                        after_only: after > 0 && after == running,
                     },
                 );
             }
@@ -243,7 +262,12 @@ pub(crate) fn merge(
     let mut surviving = Vec::new();
     let mut cancelled = Vec::new();
     let mut newest = None;
+    let mut after_paths = 0usize;
     for (pa, entry) in paths {
+        if entry.dates.is_empty() && entry.after_only {
+            after_paths += 1;
+            continue;
+        }
         if entry.dates.is_empty() {
             diagnostics.push(
                 Diagnostic::new(
@@ -264,6 +288,21 @@ pub(crate) fn merge(
             message: entry.message,
             dates: entry.dates,
         });
+    }
+    if after_days > 0 {
+        diagnostics.push(
+            Diagnostic::new(
+                "czptt_dates_after_horizon",
+                Severity::Info,
+                "czptt",
+                format!(
+                    "{after_days} running days after {} are left to later builds; \
+                     {after_paths} paths run only then",
+                    horizon.end()
+                ),
+            )
+            .rule(R116),
+        );
     }
     let source_version = newest.map(|creation| {
         format!(

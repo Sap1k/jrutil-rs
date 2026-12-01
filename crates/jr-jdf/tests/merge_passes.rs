@@ -41,6 +41,7 @@ fn resolve_with<R>(
         names: &names,
         jdf: &jdf,
         timetable_year: 2026,
+        extend_days: 0,
         reference_date: date(2025, 12, 14),
     };
     let mut diagnostics = Diagnostics::new();
@@ -95,4 +96,29 @@ fn a_missing_unwanted_or_repeated_batch_is_an_error() {
             Err(MergeError::MissingCalls(name)) if &*name == "b"
         ));
     });
+}
+
+#[test]
+fn r202_the_reference_date_must_lie_inside_the_horizon() {
+    let names = names();
+    let jdf = jr_jdf::Policy::builtin();
+    let registry = Registry::empty();
+    let policy = merge::Policy::builtin();
+    let context = |extend_days, reference_date| MergeContext {
+        registry: &registry,
+        names: &names,
+        jdf: &jdf,
+        timetable_year: 2026,
+        extend_days,
+        reference_date,
+    };
+    assert!(matches!(
+        Merger::new(context(0, date(2026, 12, 13)), &policy),
+        Err(MergeError::ReferenceDate { .. })
+    ));
+    assert!(Merger::new(context(7, date(2026, 12, 13)), &policy).is_ok());
+    assert!(matches!(
+        Merger::new(context(7, date(2026, 12, 20)), &policy),
+        Err(MergeError::ReferenceDate { .. })
+    ));
 }
