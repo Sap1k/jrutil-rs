@@ -20,7 +20,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::spec::{
-    CzpttSpec, FilteredSpec, JdfSpec, OverlaySpec, PostsSpec, ShapesSpec, TrainKeysSpec,
+    CzpttSpec, FilteredSpec, JdfSpec, OverlaySpec, PostsSpec, ShapesSpec, ThroughRunsSpec,
+    TrainKeysSpec,
 };
 use crate::{companion, load};
 
@@ -37,6 +38,10 @@ const POLICIES: &[(&str, &str)] = &[
         include_str!("../../../policy/jdf_convert.toml"),
     ),
     ("jdf_fix.toml", include_str!("../../../policy/jdf_fix.toml")),
+    (
+        "overlay/through-runs.toml",
+        include_str!("../../../policy/overlay/through-runs.toml"),
+    ),
     (
         "jdf_merge.toml",
         include_str!("../../../policy/jdf_merge.toml"),
@@ -547,6 +552,24 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
         }
     }
 
+    // THRU-R001–R007: after the operator split, so a part stays on its operator's route; before
+    // the presentation, which styles the foreign line's route too, and before the filtered
+    // feed's copy, so both packages carry the parts.
+    let mut through_run_inputs = Vec::new();
+    let mut through_run_summary = None;
+    if let Some(through) = &spec.through_runs {
+        let (inputs, summary) = through_runs(
+            &mut timetable,
+            through,
+            &jdf_policy.international.domestic_country,
+            &precedence,
+            &mut diagnostics,
+        )?;
+        through_run_inputs = inputs;
+        through_run_summary = Some(summary);
+        stages.done("through runs");
+    }
+
     let (edits, mut route_presentation) =
         presentation::route_presentation(&timetable, &sources.presentation, &mut diagnostics)?;
     pass(&mut timetable, edits, &precedence, &mut diagnostics)?;
@@ -616,17 +639,26 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
         payload_sha256: inputs_digest.clone(),
         payload_kind: Some("snapshot".to_owned()),
     }];
-    for (source_id, digest) in &overlay_sources {
+    for (source_id, digest) in overlay_sources.iter().chain(&through_run_inputs) {
         build_inputs.push((source_id, digest));
+        let kind = if source_id.ends_with(".toml") {
+            "file"
+        } else {
+            "zip"
+        };
         source_entries.push(SourceEntry {
             source_id: source_id.clone(),
             payload_sha256: digest.clone(),
-            payload_kind: Some("zip".to_owned()),
+            payload_kind: Some(kind.to_owned()),
         });
+    }
+    let mut policies = JDF_POLICIES.to_vec();
+    if spec.through_runs.is_some() {
+        policies.push("overlay/through-runs.toml");
     }
     let options = PublishOptions {
         compiler_version: compiler_version().to_owned(),
-        build_spec_sha256: build_spec_sha256(JDF_POLICIES, &build_inputs),
+        build_spec_sha256: build_spec_sha256(&policies, &build_inputs),
         sources: source_entries,
         feed_info: FeedInfo {
             publisher_name: publish.publisher_name,
@@ -640,6 +672,7 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
             Some(("road_merge".to_owned(), merge_section)),
             Some(("road".to_owned(), section(&assembled.summary))),
             estimated_posts.map(|summary| ("estimated_posts".to_owned(), summary)),
+            through_run_summary.map(|summary| ("through_runs".to_owned(), summary)),
             overlay_summary.map(|summary| ("overlay".to_owned(), summary)),
             Some((
                 "route_presentation".to_owned(),
@@ -937,6 +970,50 @@ fn regional_overlay(
         write_reports(directory, &overlaid.reports)?;
     }
     Ok((digests, section(&overlaid.summary)))
+}
+
+/// Through runs: the reviewed runs file and the foreign feed, the pass applied. Returns the
+/// two inputs' digests (`through-runs.toml`, `through-runs-feed`) and the summary.
+fn through_runs(
+    timetable: &mut Timetable,
+    spec: &ThroughRunsSpec,
+    domestic_country: &str,
+    precedence: &Precedence,
+    diagnostics: &mut Diagnostics,
+) -> Result<(Vec<(String, String)>, serde_json::Value), BuildError> {
+    use jr_overlay::through_run::{self, Policy, ThroughRunInput};
+
+    let bytes = std::fs::read(&spec.runs).map_err(|source| load::LoadError::Read {
+        path: spec.runs.clone(),
+        source,
+    })?;
+    let invalid = |problem: String| load::LoadError::Invalid {
+        path: spec.runs.clone(),
+        problem,
+    };
+    let runs_digest = hex(Sha256::digest(&bytes));
+    let text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
+    let runs = through_run::runs::parse(&text).map_err(|error| invalid(error.to_string()))?;
+    let (feed, feed_digest) = load::gtfs::feed(&spec.feed, &Default::default())?;
+    let policy = Policy::builtin();
+    let result = through_run::through_runs(
+        ThroughRunInput {
+            base: timetable,
+            runs: &runs,
+            feed: &feed,
+            policy: &policy,
+            domestic_country,
+        },
+        diagnostics,
+    );
+    pass(timetable, result.edits, precedence, diagnostics)?;
+    Ok((
+        vec![
+            ("through-runs.toml".to_owned(), runs_digest),
+            ("through-runs-feed".to_owned(), feed_digest),
+        ],
+        section(&result.summary),
+    ))
 }
 
 /// The filtered road feed: the published road timetable without the lines other feeds publish

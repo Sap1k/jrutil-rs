@@ -28,7 +28,7 @@ use rayon::prelude::*;
 pub use base::{
     BasePlace, BaseRoute, BaseTrip, BaseTripIx, BaseView, PatternId, point_set_distance,
 };
-pub use calendar::{DAY, services};
+pub use calendar::{DAY, feed_window, services};
 pub use context::OVL_R046;
 pub use hooks::{CrosswalkRow, crosswalk};
 pub use names::Names;

@@ -1,0 +1,383 @@
+//! THRU-R003–R007: the edits for paired national trips.
+
+use std::collections::{BTreeMap, HashMap};
+
+use jr_model::identity::through_run;
+use jr_model::timetable::{
+    Boarding, BoardingPoint, BoardingPointKind, Call, CoordSource, LocationRef, Place, PlaceKind,
+    Position, Route, TimetableKind, Transfer, TransferKind, Trip, Tristate,
+};
+use jr_model::{
+    BoardingPointId, Coord, DateSet, Diagnostic, Diagnostics, Edit, EditBuilder, OptTime, PlaceId,
+    PublicId, RouteId, ServiceTime, Severity, Timetable, TripId,
+};
+
+use super::pair::Part;
+use super::select::{Chain, Leg, Legs, National};
+use super::{R003, R004, R005, R006, R007, Run, Side, Summary, dates_text};
+
+/// What the pairing decided for one run.
+pub(super) struct Paired<'a, 'f> {
+    pub t: &'a Timetable,
+    pub run: &'a Run,
+    pub nationals: &'a [National],
+    pub legs: &'a Legs<'f>,
+    pub chains: &'a [Chain],
+    pub parts: &'a [Vec<Part>],
+}
+
+fn boarding(value: Option<i32>) -> Boarding {
+    match value {
+        Some(1) => Boarding::None,
+        Some(2) => Boarding::PhoneAgency,
+        Some(3) => Boarding::AskDriver,
+        _ => Boarding::Regular,
+    }
+}
+
+type Stops<'f> = HashMap<&'f str, (PlaceId, BoardingPointId)>;
+
+/// R005: a place for every foreign stop name the added legs call at (but the join), at the
+/// centre of the feed's stops of that name, in name order.
+fn add_stops<'f>(paired: &Paired<'_, 'f>, builder: &mut EditBuilder<'_>) -> Stops<'f> {
+    let legs = &paired.legs.legs;
+    let mut centres: BTreeMap<&str, (f64, f64, usize)> = BTreeMap::new();
+    for part in paired.parts.iter().flatten() {
+        let chain = &paired.chains[part.chain];
+        for &leg in &chain.legs {
+            let calls = &legs[leg].calls;
+            let skip = (leg == chain.joining()).then(|| match chain.side {
+                Side::Before => calls.len() - 1,
+                Side::After => 0,
+            });
+            for (index, call) in calls.iter().enumerate() {
+                if Some(index) != skip {
+                    centres.entry(call.name).or_insert((0.0, 0.0, 0));
+                }
+            }
+        }
+    }
+    for (name, coord) in &paired.legs.positions {
+        if let Some(centre) = centres.get_mut(name) {
+            centre.0 += coord.lon;
+            centre.1 += coord.lat;
+            centre.2 += 1;
+        }
+    }
+    let run = paired.run;
+    let mut stops = HashMap::new();
+    for (name, (lon, lat, count)) in centres {
+        let id = through_run::place(&run.id, name);
+        let point_id = through_run::unspecified_point(&id);
+        let position = (count > 0).then(|| {
+            Position::exact(
+                Coord::new(lon / count as f64, lat / count as f64),
+                CoordSource::Overlay,
+            )
+        });
+        let place = builder.add_place(
+            R005,
+            Place {
+                id,
+                kind: PlaceKind::StopPlace,
+                name: name.into(),
+                source_code: None,
+                description: None,
+                municipality: None,
+                district_name: None,
+                district_code: None,
+                nearby_place: None,
+                country: Some(run.foreign.country.as_str().into()),
+                position,
+                url: None,
+                timezone: None,
+                wheelchair_boarding: Tristate::Unknown,
+            },
+        );
+        let point = builder.add_boarding_point(
+            R005,
+            BoardingPoint {
+                id: point_id,
+                place,
+                kind: BoardingPointKind::Unspecified,
+                public_code: None,
+                source_code: None,
+                source_name: None,
+                description: None,
+                position: None,
+                wheelchair_boarding: Tristate::Unknown,
+            },
+        );
+        stops.insert(name, (place, point));
+    }
+    stops
+}
+
+/// R005: the route of the foreign line, run by the agency of the first paired national trip.
+fn add_route(paired: &Paired<'_, '_>, builder: &mut EditBuilder<'_>) -> RouteId {
+    let t = paired.t;
+    let first = paired
+        .parts
+        .iter()
+        .position(|list| !list.is_empty())
+        .expect("a part");
+    let model = &t.routes[t.trips[paired.nationals[first].trip].route];
+    let run = paired.run;
+    builder.add_route(
+        R005,
+        Route {
+            id: through_run::route(&run.line, &run.foreign.route),
+            agency: model.agency,
+            mode: model.mode,
+            gtfs_route_type: model.gtfs_route_type,
+            short_name: Some(run.foreign.route.as_str().into()),
+            long_name: None,
+            description: None,
+            url: None,
+            color: None,
+            text_color: None,
+            sort_order: None,
+            timetable_kind: TimetableKind::Regular,
+        },
+    )
+}
+
+/// A leg's calls; `join` is the national join call's place and boarding point, at the leg's
+/// call `join_index`, when the leg is the one at the join.
+fn leg_calls(
+    leg: &Leg<'_>,
+    stops: &Stops<'_>,
+    join: Option<(usize, PlaceId, Option<BoardingPointId>)>,
+) -> Vec<Call> {
+    let last = leg.calls.len() - 1;
+    let time = |seconds: Option<i32>| OptTime::from(seconds.map(ServiceTime::from_seconds));
+    leg.calls
+        .iter()
+        .enumerate()
+        .map(|(index, call)| {
+            let (place, point) = match join {
+                Some((at, place, point)) if at == index => (place, point),
+                _ => {
+                    let (place, point) = stops[&call.name];
+                    (place, Some(point))
+                }
+            };
+            Call {
+                place,
+                boarding_point: point,
+                track: None,
+                route_stop: None,
+                arrival: if index == 0 {
+                    OptTime::NONE
+                } else {
+                    time(call.arrival)
+                },
+                departure: if index == last {
+                    OptTime::NONE
+                } else {
+                    time(call.departure)
+                },
+                sequence: index as i32 + 1,
+                stop_headsign: None,
+                line: None,
+                zones: None,
+                kilometre: None,
+                pickup: if index == last {
+                    Boarding::None
+                } else {
+                    boarding(call.pickup)
+                },
+                dropoff: if index == 0 {
+                    Boarding::None
+                } else {
+                    boarding(call.dropoff)
+                },
+                passenger: true,
+                timepoint: call.timepoint,
+            }
+        })
+        .collect()
+}
+
+fn transfer(
+    from_trip: TripId,
+    to_trip: TripId,
+    kind: TransferKind,
+    at: Option<LocationRef>,
+) -> Edit {
+    Edit::AddTransfer(Transfer {
+        from: at,
+        to: at,
+        from_route: None,
+        to_route: None,
+        from_trip: Some(from_trip),
+        to_trip: Some(to_trip),
+        kind,
+        minimum_time: (kind == TransferKind::Timed).then_some(0),
+        maximum_wait: None,
+    })
+}
+
+/// R003: every part but one splits off; the trip keeps the unpaired days, or else the first
+/// part. Returns each part's trip and public ID.
+fn split(
+    builder: &mut EditBuilder<'_>,
+    trip: &Trip,
+    national: &National,
+    list: &[Part],
+) -> Vec<(TripId, PublicId)> {
+    let paired = list
+        .iter()
+        .fold(DateSet::EMPTY, |all, part| all | part.dates);
+    let rest = national.dates - paired;
+    let mut handles = Vec::with_capacity(list.len());
+    for (index, part) in list.iter().enumerate() {
+        if index == 0 && rest.is_empty() {
+            if list.len() > 1 {
+                let service = builder.service(part.dates);
+                builder.push(
+                    R003,
+                    Edit::SetTripService {
+                        trip: national.trip,
+                        service,
+                    },
+                );
+            }
+            handles.push((national.trip, trip.id.clone()));
+        } else {
+            let id = through_run::part(&trip.id, &part.dates);
+            let service = builder.service(part.dates);
+            let copy = builder.split_trip(R003, national.trip, id.clone(), service);
+            handles.push((copy, id));
+        }
+    }
+    if !rest.is_empty() {
+        let service = builder.service(rest);
+        builder.push(
+            R003,
+            Edit::SetTripService {
+                trip: national.trip,
+                service,
+            },
+        );
+    }
+    handles
+}
+
+pub(super) fn add(
+    paired: &Paired<'_, '_>,
+    builder: &mut EditBuilder<'_>,
+    summary: &mut Summary,
+    diagnostics: &mut Diagnostics,
+) {
+    let stops = add_stops(paired, builder);
+    let route = add_route(paired, builder);
+    let (t, run, legs) = (paired.t, paired.run, &paired.legs.legs);
+    for (national, list) in paired.nationals.iter().zip(paired.parts) {
+        if list.is_empty() {
+            continue;
+        }
+        let trip = &t.trips[national.trip];
+        let handles = split(builder, trip, national, list);
+        for (part, (handle, id)) in list.iter().zip(handles) {
+            let chain = &paired.chains[part.chain];
+            // R004.
+            let gone: Vec<i32> = match chain.side {
+                Side::Before => &trip.calls[..national.join],
+                Side::After => &trip.calls[national.join + 1..],
+            }
+            .iter()
+            .map(|call| call.sequence)
+            .collect();
+            builder.push(
+                R004,
+                Edit::RemoveCalls {
+                    trip: handle,
+                    sequences: gone,
+                },
+            );
+            // R005 and R007: the legs in running order, numbered by changes from the join.
+            let join = &trip.calls[national.join];
+            let joining_id = through_run::trip(&run.id, &id);
+            let service = builder.service(part.dates);
+            let mut added = Vec::with_capacity(chain.legs.len());
+            for (index, &leg) in chain.legs.iter().enumerate() {
+                let from_join = match chain.side {
+                    Side::Before => chain.legs.len() - 1 - index,
+                    Side::After => index,
+                };
+                let leg = &legs[leg];
+                let at_join = (from_join == 0).then(|| {
+                    let at = match chain.side {
+                        Side::Before => leg.calls.len() - 1,
+                        Side::After => 0,
+                    };
+                    (at, join.place, join.boarding_point)
+                });
+                let id = if from_join == 0 {
+                    joining_id.clone()
+                } else {
+                    through_run::leg(&joining_id, from_join)
+                };
+                let headsign = leg.headsign.map(|text| builder.string(text));
+                let rule = if from_join == 0 { R005 } else { R007 };
+                added.push(builder.add_trip(
+                    rule,
+                    Trip {
+                        id,
+                        route,
+                        service,
+                        direction: trip.direction,
+                        headsign,
+                        short_name: None,
+                        block: None,
+                        run: None,
+                        wheelchair_accessible: leg.wheelchair,
+                        bikes_allowed: leg.bikes,
+                        shape: None,
+                        calls: leg_calls(leg, &stops, at_join),
+                    },
+                ));
+                summary.added_trips += 1;
+            }
+            // R006: in seat at the join.
+            let joining = match chain.side {
+                Side::Before => *added.last().expect("a leg"),
+                Side::After => added[0],
+            };
+            let (from, to) = match chain.side {
+                Side::Before => (joining, handle),
+                Side::After => (handle, joining),
+            };
+            builder.push(R006, transfer(from, to, TransferKind::InSeat, None));
+            // R007: a timed change between consecutive legs.
+            let mut changes = Vec::new();
+            for (pair, trips) in chain.legs.windows(2).zip(added.windows(2)) {
+                let name = legs[pair[0]].calls.last().expect("calls").name;
+                let at = LocationRef::BoardingPoint(stops[name].1);
+                builder.push(
+                    R007,
+                    transfer(trips[0], trips[1], TransferKind::Timed, Some(at)),
+                );
+                summary.changes += 1;
+                changes.push(name);
+            }
+            if !changes.is_empty() {
+                diagnostics.push(
+                    Diagnostic::new(
+                        "through_run_change",
+                        Severity::Info,
+                        trip.id.as_str(),
+                        format!(
+                            "the {} part changes at {} on {}",
+                            run.foreign.route,
+                            changes.join(", "),
+                            dates_text(t, part.dates)
+                        ),
+                    )
+                    .rule(R007),
+                );
+            }
+        }
+    }
+}

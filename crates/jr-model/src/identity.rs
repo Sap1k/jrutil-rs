@@ -460,6 +460,58 @@ pub mod overlay {
     }
 }
 
+/// Through runs (`docs/rules/through-runs.md`): a road trip whose foreign part runs under
+/// another line is published as two trips joined in seat, the foreign part from a foreign feed.
+/// The foreign feed's own identifiers change with every release, so nothing here is named
+/// after them: the foreign part is named after the national trip it continues, its stops after
+/// their names.
+pub mod through_run {
+    use sha2::{Digest, Sha256};
+
+    use super::PublicId;
+    use crate::DateSet;
+
+    fn hex(bytes: &[u8], characters: usize) -> String {
+        let text: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        text[..characters].to_owned()
+    }
+
+    /// The days of a national trip that are joined to a foreign part, where the trip runs
+    /// whole on its other days.
+    pub fn part(trip: &PublicId, dates: &DateSet) -> PublicId {
+        let hash = hex(&Sha256::digest(dates.to_bytes()), 12);
+        trip.child(&["through", &hash])
+    }
+
+    /// The foreign part joined in seat to national trip (or part) `trip` by run `run`.
+    pub fn trip(run: &str, trip: &PublicId) -> PublicId {
+        let hash = hex(&Sha256::digest(trip.as_str().as_bytes()), 20);
+        PublicId::build("jdf:through", &[run, "trip", &hash])
+    }
+
+    /// A further leg of foreign part `trip`, `changes` changes away from the join, where the
+    /// foreign feed runs the part as more than one trip.
+    pub fn leg(trip: &PublicId, changes: usize) -> PublicId {
+        trip.child(&["change", &changes.to_string()])
+    }
+
+    /// The route the foreign parts of `line`'s trips run under, by its public number there.
+    pub fn route(line: &str, short_name: &str) -> PublicId {
+        PublicId::build("jdf:route", &[line, "through", short_name])
+    }
+
+    /// A stop of the foreign parts of run `run`, by the foreign feed's stop name.
+    pub fn place(run: &str, name: &str) -> PublicId {
+        let hash = hex(&Sha256::digest(name.as_bytes()), 16);
+        PublicId::build("jdf:through", &[run, "stop", &hash])
+    }
+
+    /// Where the foreign part's calls at `place` board: the stop as a whole.
+    pub fn unspecified_point(place: &PublicId) -> PublicId {
+        place.child(&["unspecified"])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -520,6 +572,29 @@ mod tests {
         assert_eq!(
             route_stop(&route, None, &station, 1).as_str(),
             "czptt:route:line:5007:3736:106/-/czptt:stop:CZ:54212/1"
+        );
+    }
+
+    #[test]
+    fn the_through_run_scheme_is_named_after_the_national_trip_and_stop_names() {
+        let trip = PublicId::build("jdf:trip", &["001398", "261213", "109"]);
+        let dates = crate::DateSet::from_indices([3, 4]);
+        let part = through_run::part(&trip, &dates);
+        assert!(
+            part.as_str()
+                .starts_with("jdf:trip:001398:261213:109:through:")
+        );
+        assert_eq!(part.as_str().len(), trip.as_str().len() + 9 + 12);
+        let foreign = through_run::trip("001398-360", &trip);
+        assert!(foreign.as_str().starts_with("jdf:through:001398-360:trip:"));
+        assert_ne!(foreign, through_run::trip("001398-360", &part));
+        assert_eq!(
+            through_run::route("001398", "360").as_str(),
+            "jdf:route:001398:through:360"
+        );
+        assert_ne!(
+            through_run::place("001398-360", "Dresden Hauptbahnhof"),
+            through_run::place("001398-360", "Dresden Postplatz")
         );
     }
 

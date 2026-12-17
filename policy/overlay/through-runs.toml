@@ -1,0 +1,16 @@
+# Through runs (docs/rules/through-runs.md).
+
+# THRU-R002: the national timetable (line 001398) and DELFI (360) state the same minutes at
+# Altenberg Bahnhof and along the shared section; one minute covers a rounding.
+maximum_time_difference_seconds = 60
+
+# THRU-R002: the outer ends differ more. DELFI has the 07:44 from Altenberg at Dresden Hbf at
+# 08:43 and ending at Ammonstraße at 08:46, where the timetable has Dresden Hbf at 08:49. A part
+# split at Dippoldiswalde stops half an hour short.
+maximum_end_difference_seconds = 600
+
+# THRU-R007: DELFI splits some 360 runs at Dippoldiswalde (an articulated bus Dresden –
+# Dippoldiswalde, a standard one on to Altenberg), with two minutes between them. The national
+# timetable shows one bus; one change, and up to five minutes, cover it.
+maximum_changes = 1
+maximum_change_seconds = 300

@@ -55,6 +55,10 @@
 //! feed = "sources/pid/gtfs.zip"
 //! overrides = "geodata/overlay/pid-stop-overrides.csv"   # optional
 //!
+//! [jdf.through_runs]                    # optional: lines that run on abroad under a foreign line
+//! runs = "geodata/through-runs/through-runs-v1.toml"
+//! feed = "sources/delfi/gtfs.zip"       # the foreign GTFS feed
+//!
 //! [jdf.filtered]                        # optional: the road feed without other feeds' lines
 //! rules = "geodata/filtered-jdf/rules-v1.json"
 //! output = "out/jdf-filtered"           # gtfs.zip, line-snapshot.json, filter-report.json
@@ -108,6 +112,9 @@ pub struct JdfSpec {
     pub filtered: Option<FilteredSpec>,
     /// Regional feeds overlaid on the road timetable before it is published.
     pub overlay: Option<OverlaySpec>,
+    /// National lines whose trips run on abroad under a foreign line, published as two parts
+    /// joined in seat (`docs/rules/through-runs.md`).
+    pub through_runs: Option<ThroughRunsSpec>,
     /// Boarding-post estimation; none without it.
     pub posts: Option<PostsSpec>,
     /// Route shapes from the map-matching companion; none are generated without it.
@@ -166,6 +173,15 @@ pub struct OverlaySourceSpec {
     pub feed: PathBuf,
     /// The reviewed stop overrides for the source.
     pub overrides: Option<PathBuf>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThroughRunsSpec {
+    /// The reviewed runs file.
+    pub runs: PathBuf,
+    /// The foreign GTFS feed the foreign parts are taken from, a ZIP.
+    pub feed: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -317,6 +333,10 @@ impl BuildSpec {
                         *overrides = base.join(&*overrides);
                     }
                 }
+            }
+            if let Some(through) = &mut jdf.through_runs {
+                through.runs = base.join(&through.runs);
+                through.feed = base.join(&through.feed);
             }
             if let Some(filtered) = &mut jdf.filtered {
                 filtered.rules = base.join(&filtered.rules);
