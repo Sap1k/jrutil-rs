@@ -137,7 +137,11 @@ pub fn plan(
                 .trip_headsign
                 .as_deref();
             let applies = headsigns.applies(prepared, first.source, first.trip);
-            let headsign = if applies {
+            // R142: the terminal, as the national timetable shows it, and no stop headsigns.
+            let terminal = source.profile.trips.terminal_headsigns;
+            let headsign = if terminal {
+                Some(headsigns.terminal(prepared, first.source, first.trip, raw.unwrap_or("")))
+            } else if applies {
                 Some(headsigns.full(
                     prepared,
                     first.source,
@@ -153,6 +157,9 @@ pub fn plan(
                 .trip_calls(trip)
                 .iter()
                 .map(|call| {
+                    if terminal {
+                        return None;
+                    }
                     let raw = source
                         .feed
                         .stop_times

@@ -1082,14 +1082,21 @@ publishes from it (serving §2).
 
 #### OVL-R046 Approximate base stop correction or split
 
-- **What**: after inference, group matches by target; for targets that are approximate: exactly
-  one source group → correction (the target's output name becomes the source group name, R100;
-  its coordinates the source centroid via R091), method gains `+gtfs_authoritative`,
-  `stop_approximate_corrected`; several source groups → all of them lose their match (and member
-  mappings), `stop_approximate_split`.
-- **Where**: `SourceAnalysis.fs` 369–394.
-- **Why**: "A provisional JDF row cannot collapse multiple distinct source places."
-- **Pinned by**: `PID name and geodata replace a context-matched approximate JDF stop`.
+- **What**: after inference, group matches by target, counting only the groups of sources
+  granted `stop_coordinates`; for targets that are approximate: exactly one such group →
+  correction (the target's output name becomes the source group name, R100; its coordinates the
+  source centroid via R091), method gains `+gtfs_authoritative`, `stop_approximate_corrected`;
+  several → all of them lose their match (and member mappings), `stop_approximate_split`. Other
+  sources' groups stay matched and leave the place as it is.
+- **Where**: `SourceAnalysis.fs` 369–394; `crates/jr-overlay/src/prepare/context.rs`
+  (`correct_approximate`).
+- **Why**: "A provisional JDF row cannot collapse multiple distinct source places." A source that
+  may not place a national stop (`stop_coordinates`) may not name it either: DELFI, granted
+  nothing, renamed estimated national stops with its names without diacritics (`Beta` for
+  `Běta`). The F# had only PID and IDS JMK, both granted it.
+- **Pinned by**: `PID name and geodata replace a context-matched approximate JDF stop`,
+  `ovl_r142_an_added_trip_shows_its_terminal_as_the_national_timetable_does` (a source granted
+  nothing leaves the estimated `Běta` its name).
 - **Diagnostic**: `stop_approximate_corrected`, `stop_approximate_split`.
 - **Proposed verdict**: port, keyed on estimated position (R026); emit `SetPlaceName` and
   `SetPlacePosition` with source `Overlay`.
@@ -1647,7 +1654,8 @@ publishes from it (serving §2).
 
 - **What**: a slice whose selection comes from an authority projection takes headsign
   `fullHeadsign(source trip, −1, source trip_headsign)` (R092); other slices keep the base headsign.
-  Stop headsigns of such slices' calls come from the source call (R093).
+  Stop headsigns of such slices' calls come from the source call (R093). An added trip of a
+  profile with `trips.terminal_headsigns` follows R142 instead.
 - **Where**: `Projection.fs` 454–460; `BundleCalls.fs` 40–44.
 - **Pinned by**: none directly (`Overlay enriches non-rail facts…` asserts the base headsign is
   kept for a non-authority binding).
@@ -1686,11 +1694,11 @@ publishes from it (serving §2).
 #### OVL-R092 Full headsign of a source trip
 
 - **What**: `fullHeadsign(trip, sequence, raw)`: terminal = last call with sequence ≥ `sequence`;
-  its canonical name = correction name, else base group name of its place, else source group
-  name, else `stop_name`. Blank raw → terminal name (`terminal_default`); R035 resolves raw against
-  the terminal → terminal name (`terminal_stop`); else raw kept (`distinct_source_headsign`); no
-  terminal → raw with `headsign_unresolved`. Each call appends a provenance row (with the audit-day
-  flag).
+  its canonical name = correction name, else base group name of its place, else its native place's
+  name (R141), else source group name, else `stop_name`. Blank raw → terminal name
+  (`terminal_default`); R035 resolves raw against the terminal → terminal name (`terminal_stop`);
+  else raw kept (`distinct_source_headsign`); no terminal → raw with `headsign_unresolved`. Each
+  call appends a provenance row (with the audit-day flag).
 - **Where**: `Projection.fs` 76–110.
 - **Why**: "Expand a display-shortened terminal to the full canonical place name. Preserve text
   which is genuinely different (bilingual, via, or an intermediate destination)."
@@ -2213,16 +2221,18 @@ not change.
 The rewrite adds a third profile, DELFI (`policy/overlay/delfi.toml`): Germany's national GTFS
 cut by Oběhy to the trips calling in Czechia of a reviewed list of German and Polish lines the
 CIS export lacks. Structural route tier only, trip tiers and stop settings as IDS JMK, authority
-and source-native mode bus, no capabilities, no hooks. Four settings are its own, and PID and
+and source-native mode bus, no capabilities, no hooks. These settings are its own, and PID and
 IDS JMK keep their defaults:
 
 - it owns no national line (`authority.national_lines = false`, OVL-R137; default on);
 - it publishes trip keys only (`published_keys = ["trip"]`, OVL-R138; default every kind);
 - it compares stop names with their diacritics folded (`stops.fold_diacritics`, OVL-R139;
   default as written);
-- it writes what its feed lacks: the cross-border bus colours on its routes
-  (`routes.default_colours`, OVL-R140) and the comma after the town in its stop names
-  (`stops.town_comma`, OVL-R141); by default the feed's colours and names stand.
+- it reads as the national timetable does: the cross-border bus colours on its routes, which
+  it publishes none of (`routes.default_colours`, OVL-R140), its stop names in the Czech comma
+  style (`stops.town_comma`, OVL-R141), and its added trips' terminal as their headsign
+  (`trips.terminal_headsigns`, OVL-R142); by default the feed's colours, names and headsigns
+  stand.
 
 Assumptions of a road/JDF base (to lift for the foreign-rail extension): the base speaks CIS
 (`cis:line` keys, `cis:line_trip` parsing, CIS licence lines for authority and presentation), JDF
@@ -2663,22 +2673,45 @@ all of the first four items by construction.
   colours the foreign line of a through run the same.
 - **Diagnostic**: none.
 
-#### OVL-R141 A source asking for it writes a comma after the town a native stop name starts with
+#### OVL-R141 A source asking for it names native places in the Czech comma style
 
-- **What**: with `stops.town_comma`, a native place's name (R047) is written `Town, rest` as
-  THRU-R009 writes a through run's (`TownPositions::town_comma`: a gazetteer town, the end of a
-  gazetteer name, or leading words another of the source's stops nearby shares, where the word
-  lists allow the cut). The place ID and every name comparison keep the feed's name. Without the
+- **What**: with `stops.town_comma`, a native place (R047) is named as THRU-R009 names a through
+  run's place (`TownPositions::czech_name`): a name without a comma whose leading words are a
+  town near the place (a gazetteer town, the end of a gazetteer name, or leading words another
+  of the source's stops nearby shares, where the word lists allow the cut) is written
+  `Town,rest`, and a comma the name has loses the spaces around it. R092 and R142 name a native
+  terminal so too. The place ID and every name comparison keep the feed's name. Without the
   setting names stay as the feed writes them.
-- **Where**: `crates/jr-geo/src/towns.rs` (`TownPositions::town_comma`, shared with THRU-R009),
-  `crates/jr-overlay/src/projection/batch.rs` (`build`), `crates/jr-overlay/src/profile/source.rs`.
-- **Why**: DELFI's VVO and some Polish stops lack the comma after the town (`Karpacz DW
-  Stokrotka`) that the national timetable and DELFI's Bavarian stops write (`Lam, Marktplatz`).
+- **Where**: `crates/jr-geo/src/towns.rs` (`TownPositions::czech_name`, shared with THRU-R009),
+  `crates/jr-overlay/src/prepare/native.rs` (`native_places`),
+  `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: Czech timetables write the town apart with a bare comma (`Pec p.Sněžkou,aut.st.`).
+  DELFI's VVO and some Polish stops lack the comma (`Karpacz DW Stokrotka`), its Bavarian ones
+  put a space after it (`Lam, Marktplatz`).
 - **Pinned by**: `ovl_r141_a_native_stop_name_takes_the_town_comma`,
   `a_gazetteer_town_takes_the_comma_the_longest_first`,
+  `a_comma_the_name_has_loses_its_spaces`,
   `the_end_of_a_gazetteer_name_nearby_is_a_town`,
   `leading_words_another_stop_nearby_shares_are_a_town`,
   `the_cut_never_falls_where_the_word_lists_forbid`.
 - **Constants**: `town_comma` (default none; in `policy/overlay/delfi.toml` as in
   `policy/overlay/through-runs.toml`); the word lists in `data/names/town_comma.toml`.
+- **Diagnostic**: none.
+
+#### OVL-R142 A source asking for it shows its added trips' terminal as their headsign
+
+- **What**: with `trips.terminal_headsigns`, a trip the source adds (R089) has as its headsign
+  the name of its last call's place, named as R092 names a terminal (a base place's name, a
+  native place's R141 name) but without the ` [?]` of an estimated position, as JDF-R435 names
+  it, and no stop headsigns. The source's headsigns are not
+  used, whatever the `headsigns` capability. Each such headsign is a `headsigns.csv` row,
+  reason `terminal_headsign`. Without the setting R089 and R092 decide.
+- **Where**: `crates/jr-overlay/src/projection/headsign.rs` (`Headsigns::terminal`),
+  `crates/jr-overlay/src/projection/additions.rs`, `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: the national timetable's trips show their last stop's name (JDF-R435); DELFI names
+  the terminal its own way, without diacritics or in its own words (`Domazlice, Podebradova` for
+  `Domažlice,Poděbradova`, `Folmava` for `Česká Kubice,Folmava`, `Grenzübergang Bahratal` for
+  `Bahratal,grenzübergang`).
+- **Pinned by**: `ovl_r142_an_added_trip_shows_its_terminal_as_the_national_timetable_does`.
+- **Constants**: `terminal_headsigns` (default off; on in `policy/overlay/delfi.toml`).
 - **Diagnostic**: none.

@@ -1,7 +1,7 @@
 //! A source without national lines (OVL-R137) that keys only its trips (OVL-R138), writes
-//! Czech stop names without diacritics (OVL-R139), publishes no route colours (OVL-R140) and
-//! writes some stop names without the comma after the town (OVL-R141): DELFI's shape, on small
-//! timetables.
+//! Czech stop names without diacritics (OVL-R139), publishes no route colours (OVL-R140), writes
+//! stop names unlike the Czech comma style (OVL-R141) and names terminals its own way (OVL-R142):
+//! DELFI's shape, on small timetables.
 
 mod support;
 
@@ -243,12 +243,78 @@ fn ovl_r141_a_native_stop_name_takes_the_town_comma() {
     };
     let profile = delfi_like();
     let (t, _) = applied(&base.t, &profile, feed_with(&profile), Some(&towns));
-    assert_eq!(native(&t), ["Delta, Mitte", "Gama, Nadrazi"]);
+    assert_eq!(native(&t), ["Delta,Mitte", "Gama,Nadrazi"]);
     // A profile without the setting keeps the feed's names.
     let mut plain = delfi_like();
     plain.stops.town_comma = None;
     let (t, _) = applied(&base.t, &plain, feed_with(&plain), Some(&towns));
     assert_eq!(native(&t), ["Delta, Mitte", "Gama Nadrazi"]);
+}
+
+#[test]
+fn ovl_r142_an_added_trip_shows_its_terminal_as_the_national_timetable_does() {
+    // The base knows Alfa and Běta, the latter's position estimated; DELFI-like, the source
+    // writes Beta, and Gama is its own.
+    let mut base = Base::new();
+    let alfa = base.place(1, "Alfa", Some((50.0, 14.0)));
+    let beta = base.estimated_place(2, "Běta", (50.01, 14.0));
+    base.serve(&[alfa, beta]);
+    let towns = TownPositions::new([("Gama".into(), Some(Coord::new(14.0, 50.02)))]);
+    let headsigns = |profile: &SourceProfile| {
+        let mut feed = trip_feed(
+            profile,
+            &[("r", "7", 3)],
+            &[("r", "to-beta", ""), ("r", "to-gama", "")],
+            &[
+                ("to-beta", "a", "10:00"),
+                ("to-beta", "b", "10:05"),
+                ("to-gama", "a", "11:00"),
+                ("to-gama", "c", "11:05"),
+            ],
+            "",
+        );
+        feed.trips[0].trip_headsign = Some("Beta, Somewhere".into());
+        feed.trips[1].trip_headsign = Some("Gama".into());
+        for stop in &mut feed.stops {
+            if &*stop.stop_id == "c" {
+                stop.stop_name = Some("Gama Nadrazi".into());
+            }
+        }
+        let (t, _) = applied(&base.t, profile, feed, Some(&towns));
+        let mut added: Vec<(String, Option<String>)> = t
+            .trips
+            .iter()
+            .filter(|(_, trip)| trip.id.as_str().starts_with("overlay:test-gtfs:trip:"))
+            .map(|(_, trip)| {
+                let last = trip.calls.last().unwrap();
+                (
+                    t.places[last.place].name.to_string(),
+                    t.strings.get_opt(trip.headsign).map(str::to_owned),
+                )
+            })
+            .collect();
+        added.sort();
+        added
+    };
+    let some = |text: &str| Some(text.to_owned());
+    // The base place's name for a stop the base knows, without the estimate's ` [?]` as JDF
+    // writes headsigns; the R141 name for the source's own.
+    assert_eq!(
+        headsigns(&delfi_like()),
+        [
+            ("Běta".to_owned(), some("Běta")),
+            ("Gama,Nadrazi".to_owned(), some("Gama,Nadrazi")),
+        ]
+    );
+    let mut plain = delfi_like();
+    plain.trips.terminal_headsigns = false;
+    assert_eq!(
+        headsigns(&plain),
+        [
+            ("Běta".to_owned(), some("Beta, Somewhere")),
+            ("Gama,Nadrazi".to_owned(), some("Gama")),
+        ]
+    );
 }
 
 /// Base line `5`: Petrovice,konečná and Tisá,škola 1 km apart, one trip daily.

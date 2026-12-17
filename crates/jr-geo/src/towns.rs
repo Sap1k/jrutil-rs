@@ -172,7 +172,21 @@ impl TownPositions {
         }
     }
 
-    /// `name` as "Town, rest" when it has no comma and its leading words are a town. The
+    /// `name` in the Czech timetables' style, where that changes it: "Town,rest" when it has no
+    /// comma and its leading words are a town near `at` ([`Self::town_comma`]), else with no
+    /// space around its commas (`Lohberg, Oberlohberg` → `Lohberg,Oberlohberg`).
+    pub fn czech_name(
+        &self,
+        name: &str,
+        at: Option<Coord>,
+        settings: &TownComma,
+        feed: &FeedNames,
+    ) -> Option<String> {
+        at.and_then(|at| self.town_comma(name, at, settings, feed))
+            .or_else(|| tight_commas(name))
+    }
+
+    /// `name` as "Town,rest" when it has no comma and its leading words are a town. The
     /// leading words may end only where the word lists allow (`may_cut`); the town is, by the
     /// first tier that finds one:
     ///
@@ -185,9 +199,9 @@ impl TownPositions {
     ///    Bahnbrücke`), the shortest such.
     ///
     /// `None` otherwise. German and Polish feeds write some stop names without the comma Czech
-    /// timetables and other German feeds put after the town (`Dippoldiswalde Busbahnhof`); the
-    /// gazetteer gives some towns no position and lacks many villages.
-    pub fn town_comma(
+    /// timetables put after the town (`Dippoldiswalde Busbahnhof`); the gazetteer gives some
+    /// towns no position and lacks many villages.
+    fn town_comma(
         &self,
         name: &str,
         at: Coord,
@@ -229,8 +243,17 @@ impl TownPositions {
                     .copied()
                     .find(|&k| feed.shares(&words, k, at, settings.neighbour_metres))
             })?;
-        Some(format!("{}, {}", town(found), words[found..].join(" ")))
+        Some(format!("{},{}", town(found), words[found..].join(" ")))
     }
+}
+
+/// `name` with no space around its commas, where it has one: Czech timetables write
+/// `Pec p.Sněžkou,aut.st.`.
+fn tight_commas(name: &str) -> Option<String> {
+    if !name.contains(", ") && !name.contains(" ,") {
+        return None;
+    }
+    Some(name.split(',').map(str::trim).collect::<Vec<_>>().join(","))
 }
 
 #[cfg(test)]
@@ -273,23 +296,42 @@ mod town_comma_tests {
     }
 
     fn comma(name: &str, lon: f64, lat: f64) -> Option<String> {
-        towns().town_comma(name, Coord::new(lon, lat), &SETTINGS, &feed())
+        towns().czech_name(name, Some(Coord::new(lon, lat)), &SETTINGS, &feed())
     }
 
     #[test]
     fn a_gazetteer_town_takes_the_comma_the_longest_first() {
         assert_eq!(
             comma("Dresden Hauptbahnhof", 13.732, 51.040).as_deref(),
-            Some("Dresden, Hauptbahnhof")
+            Some("Dresden,Hauptbahnhof")
         );
         assert_eq!(
             comma("Kurort Kipsdorf Bahnhof", 13.697, 50.799).as_deref(),
-            Some("Kurort Kipsdorf, Bahnhof")
+            Some("Kurort Kipsdorf,Bahnhof")
         );
         // Dresden has no position in the gazetteer; a name it knows only so counts anywhere.
         assert_eq!(
             comma("Dresden Postplatz", 10.0, 60.0).as_deref(),
-            Some("Dresden, Postplatz")
+            Some("Dresden,Postplatz")
+        );
+    }
+
+    #[test]
+    fn a_comma_the_name_has_loses_its_spaces() {
+        assert_eq!(
+            comma("Lohberg, Oberlohberg", 13.1, 49.2).as_deref(),
+            Some("Lohberg,Oberlohberg")
+        );
+        assert_eq!(
+            comma("Pec p. Snezkou , aut.st.", 15.73, 50.69).as_deref(),
+            Some("Pec p. Snezkou,aut.st.")
+        );
+        // Without a position only the commas are tightened.
+        assert_eq!(
+            towns()
+                .czech_name("Furth im Wald, Bayplatz", None, &SETTINGS, &feed())
+                .as_deref(),
+            Some("Furth im Wald,Bayplatz")
         );
     }
 
@@ -297,7 +339,7 @@ mod town_comma_tests {
     fn the_end_of_a_gazetteer_name_nearby_is_a_town() {
         assert_eq!(
             comma("Bärenfels Mühle", 13.68, 50.79).as_deref(),
-            Some("Bärenfels, Mühle")
+            Some("Bärenfels,Mühle")
         );
         assert_eq!(comma("Bärenfels Mühle", 12.0, 49.0), None);
     }
@@ -306,12 +348,12 @@ mod town_comma_tests {
     fn leading_words_another_stop_nearby_shares_are_a_town() {
         assert_eq!(
             comma("Obercarsdorf Bahnhof", 13.70, 50.86).as_deref(),
-            Some("Obercarsdorf, Bahnhof")
+            Some("Obercarsdorf,Bahnhof")
         );
         // The shortest shared words that may be a town: `Bad` alone is not one.
         assert_eq!(
             comma("Bad Gottleuba Markt", 13.94, 50.85).as_deref(),
-            Some("Bad Gottleuba, Markt")
+            Some("Bad Gottleuba,Markt")
         );
         // A junction is no town, and a stop of the same name too far is no evidence.
         assert_eq!(comma("Abzweig Reinberg", 13.70, 50.92), None);
@@ -321,8 +363,8 @@ mod town_comma_tests {
     #[test]
     fn the_cut_never_falls_where_the_word_lists_forbid() {
         for (name, lon, lat) in [
-            // A name with a comma, or that is the town alone.
-            ("Dresden, Postplatz", 13.732, 51.050),
+            // A name with a tight comma, or that is the town alone.
+            ("Dresden,Postplatz", 13.732, 51.050),
             ("Dresden", 13.738, 51.050),
             // A town too far, an unknown one.
             ("Altenberg Bahnhof", 12.0, 49.0),

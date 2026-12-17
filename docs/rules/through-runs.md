@@ -154,10 +154,12 @@ Inputs:
 - **Diagnostic**: none (the summary's `keys_added`).
 - **Pinned by**: `thru_r008_each_added_leg_is_keyed_by_its_feed_trip`.
 
-#### THRU-R009 Foreign stop names with the town apart
+#### THRU-R009 Foreign stop names in the Czech comma style
 
-- **What**: an added place's name (R005) without a comma whose leading words are a town is
-  written `Town, rest`. The leading words are a town by the first of three tiers that finds one:
+- **What**: an added place (R005) is named as Czech timetables write names
+  (`TownPositions::czech_name`): a name without a comma whose leading words are a town is written
+  `Town,rest`, and a comma the name has loses the spaces around it (`Lohberg, Oberlohberg`). The
+  leading words are a town by the first of three tiers that finds one:
   1. a town of `gazetteer/eur_towns_countries.csv` with a position within `town_metres` of the
      place, or a name the gazetteer knows only without a position (Dresden, Altenberg), the
      longest such;
@@ -173,10 +175,10 @@ Inputs:
   town's brackets closed (`Kemnitz (OL) Lindel`), no lone dash in it, not starting with a
   junction or street word (`Abzweig`, `Am`), not a lone `Bad` or `Kurort`, and not ending like a
   street (`…straße`). The place ID keeps the feed's name.
-- **Where**: `crates/jr-geo/src/towns.rs` (`TownPositions::town_comma`, shared with OVL-R141),
+- **Where**: `crates/jr-geo/src/towns.rs` (`TownPositions::czech_name`, shared with OVL-R141),
   `crates/jr-overlay/src/through_run/add.rs` (`add_stops`).
-- **Why**: the VVO part of DELFI writes `Dippoldiswalde Busbahnhof`, where the national timetable
-  and DELFI's Bavarian data write the town apart (`Furth im Wald, Bayplatz`). The gazetteer lacks
+- **Why**: the VVO part of DELFI writes `Dippoldiswalde Busbahnhof` and its Bavarian part
+  `Furth im Wald, Bayplatz`, where the national timetable writes `Dresden,Hbf`. The gazetteer lacks
   many villages and gives some towns no position. On all of DELFI's stops near the border the
   three tiers write the comma into about 5,600 of the 6,900 names that lack it; a sample of each
   tier read right, and the word lists hold what the samples read wrong.
@@ -187,6 +189,7 @@ Inputs:
 - **Diagnostic**: none.
 - **Pinned by**: `thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_destination`,
   `a_gazetteer_town_takes_the_comma_the_longest_first`,
+  `a_comma_the_name_has_loses_its_spaces`,
   `the_end_of_a_gazetteer_name_nearby_is_a_town`,
   `leading_words_another_stop_nearby_shares_are_a_town`,
   `the_cut_never_falls_where_the_word_lists_forbid`.

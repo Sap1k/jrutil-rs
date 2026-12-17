@@ -11,6 +11,7 @@ use super::names::Names;
 use super::signature::Times;
 use super::source::{ContextInference, MatchMethod, PlaceRef, PreparedSource, StopMatch};
 use crate::matching::score::{self, Rank};
+use crate::profile::Capability;
 
 /// Repeated until a pass accepts nothing: an eligible trip running in the horizon whose calls
 /// leave between one and the profile's maximum of stop groups unplaced, each called once, with at
@@ -38,11 +39,13 @@ pub const OVL_R045: Rule = Rule {
     summary: "a context proposal is accepted for one place of a compatible name or approximate",
 };
 
-/// After context inference, an approximate base place that exactly one source group (of any
-/// source) is placed at is corrected by it: the source names and places it (`+gtfs_authoritative`).
-/// When several source groups are placed at one approximate place, none of them stays placed.
+/// After context inference, an approximate base place that exactly one source group of a source
+/// granted `stop_coordinates` is placed at is corrected by it: the source names and places it
+/// (`+gtfs_authoritative`). When several such groups are placed at one approximate place, none of
+/// them stays placed. Another source's groups stay at the place and leave it as it is.
 ///
-/// A provisional JDF row cannot collapse multiple distinct source places.
+/// A provisional JDF row cannot collapse multiple distinct source places; a source that may not
+/// place a national stop may not name it either (DELFI writes Czech names without diacritics).
 pub const OVL_R046: Rule = Rule {
     id: "OVL-R046",
     summary: "one source group corrects an approximate base place; several are unplaced",
@@ -299,6 +302,13 @@ pub fn correct_approximate(
 ) {
     let mut at: BTreeMap<PlaceId, Vec<(usize, usize)>> = BTreeMap::new();
     for (index, source) in sources.iter().enumerate() {
+        if !source
+            .profile
+            .capabilities
+            .contains_key(&Capability::StopCoordinates)
+        {
+            continue;
+        }
         for (group_index, group) in source.groups.iter().enumerate() {
             if let Some(StopMatch {
                 target: PlaceRef::Base(place),

@@ -32,7 +32,7 @@ pub use calendar::{DAY, feed_window, services};
 pub use context::OVL_R046;
 pub use hooks::{CrosswalkRow, crosswalk};
 pub use names::Names;
-pub use native::OVL_R047;
+pub use native::{OVL_R047, OVL_R141};
 pub use routes::labels_compatible;
 pub(crate) use signature::present as signature_present;
 pub use signature::{Times, rounded};
@@ -107,8 +107,6 @@ pub struct Prepared<'a> {
     pub names: Names,
     /// The registry's pinned stop places (R047, R048).
     pub places: &'a [OverlayPlace],
-    /// R141.
-    pub towns: Option<&'a jr_geo::towns::TownPositions>,
 }
 
 impl Prepared<'_> {
@@ -167,7 +165,7 @@ pub fn prepare<'a>(
     // R047, R054.
     let pins = native::pins(input.places);
     sources.par_iter_mut().for_each(|source| {
-        native::native_places(source, &pins);
+        native::native_places(source, &pins, input.towns);
         context::place_calls(source);
     });
 
@@ -176,6 +174,5 @@ pub fn prepare<'a>(
         sources,
         names,
         places: input.places,
-        towns: input.towns,
     })
 }

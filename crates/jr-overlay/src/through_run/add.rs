@@ -82,12 +82,12 @@ fn add_stops<'f>(paired: &Paired<'_, 'f>, builder: &mut EditBuilder<'_>) -> Stop
         let centre = (count > 0).then(|| Coord::new(lon / count as f64, lat / count as f64));
         let position = centre.map(|coord| Position::exact(coord, CoordSource::Overlay));
         // R009.
-        let published: Box<str> = match (paired.towns, centre) {
-            (Some((towns, feed)), Some(at)) => towns
-                .town_comma(name, at, &paired.policy.town_comma, feed)
-                .map_or_else(|| name.into(), Into::into),
-            _ => name.into(),
-        };
+        let published: Box<str> = paired
+            .towns
+            .and_then(|(towns, feed)| {
+                towns.czech_name(name, centre, &paired.policy.town_comma, feed)
+            })
+            .map_or_else(|| name.into(), Into::into);
         let rule = if &*published == name { R005 } else { R009 };
         let place = builder.add_place(
             rule,

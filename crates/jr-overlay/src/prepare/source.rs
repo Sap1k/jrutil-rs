@@ -194,6 +194,8 @@ pub struct NativePlace {
     pub id: PublicId,
     /// The registry's pinned place ID, where the registry pins the group.
     pub pinned: Option<Box<str>>,
+    /// The name it is published under: the group's, or R141's.
+    pub name: Box<str>,
 }
 
 impl NativePlace {

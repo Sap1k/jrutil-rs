@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use jr_formats::geodata::registry::OverlayPlace;
+use jr_geo::towns::TownPositions;
 use jr_model::Rule;
 use jr_model::identity::overlay;
 
@@ -28,7 +29,21 @@ pub const OVL_R048: Rule = Rule {
     summary: "unpinned native places are listed for the registry with alias suggestions",
 };
 
-pub const RULES: &[Rule] = &[OVL_R047, OVL_R048];
+/// With `stops.town_comma`, a native place is named in the Czech timetables' style
+/// (`jr_geo::towns::TownPositions::czech_name`, as THRU-R009 names a through run's): a name
+/// without a comma whose leading words are a town near the place is written "Town,rest" (a
+/// gazetteer town, the end of a gazetteer name, or leading words another of the source's stops
+/// nearby shares), and a comma the name has loses the spaces around it.
+///
+/// DELFI's VVO and some Polish stops are named without the comma the national timetable puts
+/// after the town (`Karpacz DW Stokrotka`), its Bavarian ones with a space after it
+/// (`Lohberg, Oberlohberg`).
+pub const OVL_R141: Rule = Rule {
+    id: "OVL-R141",
+    summary: "a source asking for it names native places in the Czech comma style",
+};
+
+pub const RULES: &[Rule] = &[OVL_R047, OVL_R048, OVL_R141];
 
 /// The registry's pins: `(source ID, group key)` to place ID.
 pub type Pins<'p> = HashMap<(&'p str, &'p str), &'p str>;
@@ -41,8 +56,19 @@ pub fn pins(places: &[OverlayPlace]) -> Pins<'_> {
 }
 
 /// R047 for one source.
-pub fn native_places(source: &mut PreparedSource<'_>, pins: &Pins<'_>) {
+pub fn native_places(
+    source: &mut PreparedSource<'_>,
+    pins: &Pins<'_>,
+    towns: Option<&TownPositions>,
+) {
     let source_id = source.profile.source_id.to_string();
+    // R141: the source's own stop names are evidence of the town comma.
+    let czech = match (towns, source.profile.stops.town_comma) {
+        (Some(towns), Some(settings)) => {
+            Some((towns, settings, crate::town_comma::feed_names(&source.feed)))
+        }
+        _ => None,
+    };
     let native_modes = &source.profile.authority.source_native_modes;
     for trip_index in 0..source.trips.len() {
         let trip = &source.trips[trip_index];
@@ -59,13 +85,22 @@ pub fn native_places(source: &mut PreparedSource<'_>, pins: &Pins<'_>) {
             if source.groups[group as usize].matched.is_some() {
                 continue;
             }
-            let key = source.groups[group as usize].registry_key(&source_id);
+            let stop_group = &source.groups[group as usize];
+            let key = stop_group.registry_key(&source_id);
             let pinned = pins.get(&(&*source_id, &*key)).map(|&id| Box::from(id));
+            let position = stop_group.position.filter(|c| c.is_valid());
+            let name = czech
+                .as_ref()
+                .and_then(|(towns, settings, feed)| {
+                    towns.czech_name(&stop_group.name, position, settings, feed)
+                })
+                .map_or_else(|| stop_group.name.clone(), Into::into);
             let index = source.native_places.len() as u32;
             source.native_places.push(NativePlace {
                 group,
                 id: overlay::stop_place(&source_id, &key),
                 pinned,
+                name,
             });
             source.groups[group as usize].matched = Some(StopMatch {
                 target: PlaceRef::Native(index),

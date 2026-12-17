@@ -118,6 +118,10 @@ pub struct TripPolicy {
     pub maximum_first_departure_delta_seconds: u32,
     /// OVL-R067.
     pub pattern_edit: PatternEdit,
+    /// OVL-R142: an added trip shows its terminal's name as its headsign, as the national
+    /// timetable's trips do, not the source's headsign.
+    #[serde(default)]
+    pub terminal_headsigns: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

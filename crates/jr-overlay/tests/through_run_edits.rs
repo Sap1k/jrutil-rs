@@ -272,15 +272,15 @@ fn thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_dest
     let part = |national: TripId| ids::part(&line.base.t.trips[national].id, &days(0..28));
     let headsign = |trip: &Trip| t.strings.get_opt(trip.headsign).map(str::to_owned);
 
-    // R009: the places are named with the town apart; the IDs keep the feed's names.
+    // R009: the places are named in the Czech comma style; the IDs keep the feed's names.
     let outward_leg = trip(&t, ids::trip("001398-360", &part(line.outward)).as_str());
     assert_eq!(
         names(&t, outward_leg),
         [
             "Altenberg,Bahnhof",
-            "Dippoldiswalde, Busbahnhof",
-            "Dresden, Hauptbahnhof",
-            "Dresden, Postplatz"
+            "Dippoldiswalde,Busbahnhof",
+            "Dresden,Hauptbahnhof",
+            "Dresden,Postplatz"
         ]
     );
     let hbf = &t.places[outward_leg.calls[2].place];
@@ -289,8 +289,8 @@ fn thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_dest
     // R010: abroad, the national part and the leg show where the bus ends, not the feed's
     // headsign or the national line's end.
     let outward = trip(&t, part(line.outward).as_str());
-    assert_eq!(headsign(outward).as_deref(), Some("Dresden, Postplatz"));
-    assert_eq!(headsign(outward_leg).as_deref(), Some("Dresden, Postplatz"));
+    assert_eq!(headsign(outward).as_deref(), Some("Dresden,Postplatz"));
+    assert_eq!(headsign(outward_leg).as_deref(), Some("Dresden,Postplatz"));
     // Home, the leg shows the national trip's destination, not the join.
     let homeward_leg = trip(&t, ids::trip("001398-360", &part(line.homeward)).as_str());
     assert_eq!(
