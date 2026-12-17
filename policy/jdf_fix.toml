@@ -9,9 +9,10 @@ home_country = "CZ"
 
 # JDF-R006, R007: catalogue rows. A catalogue whose path (relative to the catalogue directory,
 # `/` separators) is listed is a reviewed correction: its positions are `Gapfill`. Every
-# catalogue is a checked source for R047 and R070, as in F#.
+# catalogue is a checked source for R047 and R070, as in F#. `delfi.csv` holds German stops of
+# national lines placed at the DELFI platforms the same buses call at.
 [catalogues]
-gapfill = ["gapfill.csv"]
+gapfill = ["delfi.csv", "gapfill.csv"]
 source_prefix = "external:"
 
 # JDF-R009–R013: OSM nodes.
