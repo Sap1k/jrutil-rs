@@ -99,11 +99,14 @@ Inputs:
 
 - **What**: per part, a trip `jdf:through:<run>:trip:<hash of the part's ID>` on the part's days,
   with the foreign trip's calls from its first call to the join or from the join to its last,
-  its times as the feed states them, its headsign, wheelchair and bicycle flags, and the national
-  trip's direction. The join call is the national trip's join call (place and boarding point),
-  so both parts share it. Other calls are at places `jdf:through:<run>:stop:<hash of the stop
-  name>`, one per foreign stop name, at the centre of the feed's stops of that name, in the run's
-  foreign country, each with an unspecified boarding point. The trips run under one route per
+  its times as the feed states them, the headsign of THRU-R010, its wheelchair and bicycle
+  flags, and the national trip's direction. The join call is the national trip's join call
+  (place, boarding point, pickup and drop-off), so both parts share it and the leg's join is
+  open as the bus is: a rider may board the leg towards home at the join and leave the leg
+  abroad there. The feed's other ends stay closed (no drop-off at the first call, no pickup at
+  the last). Other calls are at places `jdf:through:<run>:stop:<hash of the stop name>`, one
+  per foreign stop name (named by R009), at the centre of the feed's stops of that name, in the
+  run's foreign country, each with an unspecified boarding point. The trips run under one route per
   run, `jdf:route:<line>:through:<foreign line>`, with the foreign line number as its short name,
   the agency, mode and route type of the first paired national trip's route, and the policy's
   `foreign_route_colours`.
@@ -112,7 +115,7 @@ Inputs:
   trip and the stop names.
 - **Constants**: `foreign_route_colours` = `00695c` on `ffffff`, the cross-border bus colours of
   the national lines (`jdf_convert.toml`); the foreign feed's colours, if any, are its system's.
-- **Pinned by**: `thru_r005_*`.
+- **Pinned by**: `thru_r004_r005_*`, `thru_r005_the_legs_join_call_boards_as_the_national_one`.
 
 #### THRU-R006 In-seat link
 
@@ -150,3 +153,55 @@ Inputs:
 - **Constants**: none; the namespace must be in the serving contract (`delfi:gtfs_trip_id`).
 - **Diagnostic**: none (the summary's `keys_added`).
 - **Pinned by**: `thru_r008_each_added_leg_is_keyed_by_its_feed_trip`.
+
+#### THRU-R009 Foreign stop names with the town apart
+
+- **What**: an added place's name (R005) without a comma whose leading words are a town is
+  written `Town, rest`. The leading words are a town by the first of three tiers that finds one:
+  1. a town of `gazetteer/eur_towns_countries.csv` with a position within `town_metres` of the
+     place, or a name the gazetteer knows only without a position (Dresden, Altenberg), the
+     longest such;
+  2. the end of a gazetteer name with a position within `town_metres`, past its first word
+     (`Bärenfels` of `Kurort Bärenfels`, `Oberhäslich` of `zu Oberhäslich`), the longest such;
+  3. the leading words of another stop of the foreign feed within `neighbour_metres` whose name
+     goes on differently (`Obercarsdorf` of `Obercarsdorf Bahnhof` and `Obercarsdorf
+     Bahnbrücke`), the shortest such.
+
+  In every tier the cut must be one the word lists of `data/names/town_comma.toml` allow: no
+  joining word on either side (`Furth im Wald`, `Grünau bei Luhe` stay whole), no town ending
+  (Polish `Górna`, `Dolna`) starting the rest, the rest starting with a letter or digit, the
+  town's brackets closed (`Kemnitz (OL) Lindel`), no lone dash in it, not starting with a
+  junction or street word (`Abzweig`, `Am`), not a lone `Bad` or `Kurort`, and not ending like a
+  street (`…straße`). The place ID keeps the feed's name.
+- **Where**: `crates/jr-geo/src/towns.rs` (`TownPositions::town_comma`, shared with OVL-R141),
+  `crates/jr-overlay/src/through_run/add.rs` (`add_stops`).
+- **Why**: the VVO part of DELFI writes `Dippoldiswalde Busbahnhof`, where the national timetable
+  and DELFI's Bavarian data write the town apart (`Furth im Wald, Bayplatz`). The gazetteer lacks
+  many villages and gives some towns no position. On all of DELFI's stops near the border the
+  three tiers write the comma into about 5,600 of the 6,900 names that lack it; a sample of each
+  tier read right, and the word lists hold what the samples read wrong.
+- **Constants**: `town_comma = { town_metres = 15000, neighbour_metres = 5000 }`
+  (`policy/overlay/through-runs.toml`): Possendorf's and Bannewitz's stops lie within 2 km of
+  their gazetteer points, a town of the same name elsewhere far further; Obercarsdorf's two
+  stops 600 m apart. The word lists in `data/names/town_comma.toml`.
+- **Diagnostic**: none.
+- **Pinned by**: `thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_destination`,
+  `a_gazetteer_town_takes_the_comma_the_longest_first`,
+  `the_end_of_a_gazetteer_name_nearby_is_a_town`,
+  `leading_words_another_stop_nearby_shares_are_a_town`,
+  `the_cut_never_falls_where_the_word_lists_forbid`.
+
+#### THRU-R010 Both parts at the join show the bus's destination
+
+- **What**: every added leg's headsign is the published name (R009) of its last stop, and towards
+  the foreign side the national part takes the headsign of the leg at the join. Towards home,
+  the leg at the join takes the national trip's headsign instead. The feed's headsigns are not
+  used.
+- **Where**: `crates/jr-overlay/src/through_run/add.rs` (`add`, `destination`).
+- **Why**: the national part kept the whole line's end (`Dresden,Hbf`) where the bus ends at
+  Ammonstraße or Pirnaischer Platz, and the leg towards home showed the join (`Altenberg
+  Bahnhof`): neither said where a rider on that bus goes. The feed's own headsigns are written
+  as its stop names, without the town comma.
+- **Constants**: none.
+- **Diagnostic**: none.
+- **Pinned by**: `thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_destination`.

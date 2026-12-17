@@ -107,6 +107,8 @@ pub struct Prepared<'a> {
     pub names: Names,
     /// The registry's pinned stop places (R047, R048).
     pub places: &'a [OverlayPlace],
+    /// R141.
+    pub towns: Option<&'a jr_geo::towns::TownPositions>,
 }
 
 impl Prepared<'_> {
@@ -174,5 +176,6 @@ pub fn prepare<'a>(
         sources,
         names,
         places: input.places,
+        towns: input.towns,
     })
 }

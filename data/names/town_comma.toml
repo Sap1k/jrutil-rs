@@ -1,0 +1,42 @@
+# The town comma (OVL-R141, THRU-R009): where a foreign stop name's leading town may end.
+# Case-sensitive. An entry ending in a full stop also matches a word it starts (`b.Waidhaus`).
+
+# Words that join a town to the place it lies by, in or on (`Grünau bei Luhe`, `Furth im Wald`,
+# `Bělá p.Bezdězem`): the town never ends right before or with one.
+joiners = [
+    # German.
+    "a", "a.", "am", "an", "auf", "b", "b.", "bei", "beim", "d.", "dem", "den", "der", "i.", "im",
+    "in", "ob", "u.", "unt", "unter", "v.", "vor", "zu", "zum", "zur",
+    # Czech, in names DELFI carries near the border.
+    "n.", "nad", "p.", "pod", "u",
+]
+
+# Words that end a town's name (`Zaręba Górna`, `Ściegny górne`): the rest never starts with
+# one. Polish, with and without diacritics, as DELFI writes either.
+town_endings = [
+    "Dolna", "Dolne", "Dolny", "dolna", "dolne", "dolny",
+    "Gorna", "Gorne", "Gorny", "gorna", "gorne", "gorny",
+    "Górna", "Górne", "Górny", "górna", "górne", "górny",
+    "Mala", "Male", "Maly", "Mała", "Małe", "Mały",
+    "Srednia", "Średnia", "Wielka", "Wielki", "Wielkie",
+]
+
+# Words a town never starts with: stops named by a junction or a street (`Abzweig Uttewalde`,
+# `Am Biopark`).
+not_town_starts = [
+    "Abzw", "Abzw.", "Abzweig", "Am", "An", "Auf", "Bahnhof", "Bf", "Bf.", "Hbf", "Hbf.", "Hinter",
+    "Im", "In", "Vor", "Zum", "Zur",
+]
+
+# Words that are a town's first word, never a whole town (`Bad Gottleuba`, `Kurort Gohrisch`).
+not_alone = [
+    "Alt", "Bad", "Gross", "Groß", "Hohen", "Klein", "Kurort", "Markt", "Mittel", "Neu", "Nieder",
+    "Ober", "Sankt", "St.",
+]
+
+# Endings of a street's name, in lower case: a town never ends with one (`Eichendorffstraße
+# Denkmal`).
+street_endings = [
+    "allee", "chaussee", "damm", "gasse", "platz", "ring", "str", "str.", "strasse", "straße",
+    "ufer", "weg",
+]

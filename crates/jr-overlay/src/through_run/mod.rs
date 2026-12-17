@@ -1,4 +1,4 @@
-//! Through runs (`docs/rules/through-runs.md`, THRU-R001–R008).
+//! Through runs (`docs/rules/through-runs.md`, THRU-R001–R010).
 //!
 //! Some cross-border buses change their public line at a stop abroad: 001398 runs as 398 from
 //! Teplice to Altenberg and on as the VVO's 360 to Dresden. The national timetable lists the
@@ -17,6 +17,7 @@ mod pair;
 pub mod runs;
 mod select;
 
+use jr_geo::towns::{FeedNames, TownPositions};
 use jr_model::{DateSet, Diagnostic, Diagnostics, EditBuilder, Edits, Rule, Severity, Timetable};
 use serde::Serialize;
 
@@ -77,8 +78,8 @@ pub const R004: Rule = Rule {
 /// feed trip's calls up to (or from) the join, with the foreign times, on the paired days, under
 /// a route of the foreign line number run by the national trip's agency, in the policy's
 /// colours (the foreign feed's own are not the national line's either). Its join call is the
-/// national trip's; its other stops are places by the foreign stop names, at the centre of the
-/// foreign stops of that name.
+/// national trip's, its boarding included; its other stops are places by the foreign stop
+/// names, at the centre of the foreign stops of that name.
 pub const R005: Rule = Rule {
     id: "THRU-R005",
     summary: "the foreign part is added from the foreign feed, sharing the join call",
@@ -113,7 +114,29 @@ pub const R008: Rule = Rule {
     summary: "added legs are keyed by their foreign feed trip ID",
 };
 
-pub const RULES: &[Rule] = &[R001, R002, R003, R004, R005, R006, R007, R008];
+/// A foreign stop name without a comma whose leading words are a town near the stop is
+/// written "Town, rest" (`jr_geo::towns::TownPositions::town_comma`), as the overlay does for a
+/// source that asks (OVL-R141).
+///
+/// The VVO part of DELFI writes `Dippoldiswalde Busbahnhof` where the national timetable and
+/// DELFI's Bavarian data write the town apart.
+pub const R009: Rule = Rule {
+    id: "THRU-R009",
+    summary: "a foreign stop name takes a comma after its town",
+};
+
+/// Every added leg shows where it goes, its last stop as published (R009), and towards the
+/// foreign side the national part shows the same as the leg at the join; towards home, that leg
+/// shows the national trip's headsign. The feed's headsigns are not used.
+///
+/// Before, the national part kept the whole line's destination (`Dresden,Hbf`) where the bus
+/// ends elsewhere, and the leg towards home showed the join (`Altenberg Bahnhof`).
+pub const R010: Rule = Rule {
+    id: "THRU-R010",
+    summary: "both parts at the join show the bus's destination",
+};
+
+pub const RULES: &[Rule] = &[R001, R002, R003, R004, R005, R006, R007, R008, R009, R010];
 
 #[derive(Debug)]
 pub struct ThroughRunInput<'a> {
@@ -126,6 +149,8 @@ pub struct ThroughRunInput<'a> {
     pub domestic_country: &'a str,
     /// R008: the foreign feed's key namespace prefix (`delfi`); none keys nothing.
     pub key_namespace: Option<&'a str>,
+    /// R009: the towns foreign stop names may start with; none leaves the names as they are.
+    pub towns: Option<&'a TownPositions>,
 }
 
 #[derive(Debug)]
@@ -166,9 +191,14 @@ enum Side {
 pub fn through_runs(input: ThroughRunInput<'_>, diagnostics: &mut Diagnostics) -> ThroughRuns {
     let mut builder = EditBuilder::new(input.base, PASS);
     let mut summary = Summary::default();
+    // R009: the feed's stop names are the evidence of the town comma's third tier.
+    let feed_names = input
+        .towns
+        .map(|_| crate::town_comma::feed_names(input.feed));
+    let towns = input.towns.zip(feed_names.as_ref());
     for run in input.runs {
         summary.runs += 1;
-        one_run(&input, run, &mut builder, &mut summary, diagnostics);
+        one_run(&input, towns, run, &mut builder, &mut summary, diagnostics);
     }
     ThroughRuns {
         edits: builder.finish(),
@@ -190,6 +220,7 @@ fn dates_text(t: &Timetable, dates: DateSet) -> String {
 
 fn one_run(
     input: &ThroughRunInput<'_>,
+    towns: Option<(&TownPositions, &FeedNames)>,
     run: &Run,
     builder: &mut EditBuilder<'_>,
     summary: &mut Summary,
@@ -302,7 +333,8 @@ fn one_run(
             chains: &chains,
             parts: &pairing.parts,
             key_namespace: input.key_namespace,
-            colours: &input.policy.foreign_route_colours,
+            policy: input.policy,
+            towns,
         },
         builder,
         summary,

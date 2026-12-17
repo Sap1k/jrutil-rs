@@ -33,6 +33,7 @@ fn applied(
                 .collect(),
             places: &[],
             synonyms: &synonyms,
+            towns: None,
         },
         &mut diagnostics,
     )

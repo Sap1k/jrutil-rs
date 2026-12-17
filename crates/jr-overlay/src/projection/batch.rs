@@ -116,9 +116,21 @@ pub const OVL_R140: Rule = Rule {
     summary: "a source route without colours takes the profile's default colours",
 };
 
+/// With `stops.town_comma`, a native place's name without a comma whose leading words are a
+/// town near the place is written "Town, rest": a gazetteer town, the end of a gazetteer name,
+/// or leading words another of the source's stops nearby shares
+/// (`jr_geo::towns::TownPositions::town_comma`, as THRU-R009 does for through runs).
+///
+/// DELFI's VVO and some Polish stops are named without the comma the national timetable and
+/// DELFI's Bavarian stops put after the town (`Karpacz DW Stokrotka`).
+pub const OVL_R141: Rule = Rule {
+    id: "OVL-R141",
+    summary: "a source asking for it writes a comma after the town a native stop name starts with",
+};
+
 pub const RULES: &[Rule] = &[
     OVL_R091, OVL_R098, OVL_R101, OVL_R102, OVL_R104, OVL_R111, OVL_R117, OVL_R130, OVL_R135,
-    OVL_R140,
+    OVL_R140, OVL_R141,
 ];
 
 /// One output trip: a part of a base trip, an unchanged base trip, or an addition.
@@ -336,12 +348,30 @@ pub fn build(
 
     // R047, R117: native places; R079, R100: posts.
     let mut native = HashMap::new();
+    // R141: per source asking for it, its stop names, the evidence of the third tier.
+    let mut feed_names: HashMap<u32, jr_geo::towns::FeedNames> = HashMap::new();
     for &(source_index, place_index) in &used_native {
         let source = &prepared.sources[source_index as usize];
         let place = &source.native_places[place_index as usize];
         let group = &source.groups[place.group as usize];
+        let position = group.position.filter(|c| c.is_valid());
+        // R141.
+        let named = match (prepared.towns, &source.profile.stops.town_comma, position) {
+            (Some(towns), Some(settings), Some(at)) => {
+                let feed = feed_names
+                    .entry(source_index)
+                    .or_insert_with(|| crate::town_comma::feed_names(&source.feed));
+                towns.town_comma(&group.name, at, settings, feed)
+            }
+            _ => None,
+        };
+        let rule = if named.is_some() {
+            OVL_R141
+        } else {
+            crate::prepare::OVL_R047
+        };
         let handle = b.add_place(
-            crate::prepare::OVL_R047,
+            rule,
             Place {
                 id: super::stops::place_public_id(
                     prepared,
@@ -351,7 +381,7 @@ pub fn build(
                     },
                 ),
                 kind: PlaceKind::StopPlace,
-                name: group.name.clone(),
+                name: named.map_or_else(|| group.name.clone(), Into::into),
                 source_code: None,
                 description: None,
                 municipality: None,
@@ -359,10 +389,7 @@ pub fn build(
                 district_code: None,
                 nearby_place: None,
                 country: None,
-                position: group
-                    .position
-                    .filter(|c| c.is_valid())
-                    .map(|c| Position::exact(c, CoordSource::Overlay)),
+                position: position.map(|c| Position::exact(c, CoordSource::Overlay)),
                 url: None,
                 timezone: None,
                 wheelchair_boarding: Tristate::Unknown,

@@ -10,9 +10,10 @@ use jr_enrich::{presentation, rail_coordinates, route_stops, shapes};
 use jr_formats::geodata::synonyms;
 use jr_geo::names::Analyzer;
 use jr_geo::routing::ContextCache;
+use jr_geo::towns::TownPositions;
 use jr_jdf::{assemble, fix, merge};
 use jr_model::edit::{ApplyError, Precedence};
-use jr_model::{Diagnostics, Edits, Timetable, apply};
+use jr_model::{Coord, Diagnostics, Edits, Timetable, apply};
 use jr_publish::write::{FeedInfo, PublishOptions, SourceEntry, write_package};
 use jr_publish::{Package, validate};
 use rayon::prelude::*;
@@ -51,6 +52,10 @@ const POLICIES: &[(&str, &str)] = &[
         include_str!("../../../data/names/road_names.toml"),
     ),
     ("names/stop_synonyms.txt", STOP_SYNONYMS),
+    (
+        "names/town_comma.toml",
+        include_str!("../../../data/names/town_comma.toml"),
+    ),
     (
         "overlay/through-runs.toml",
         include_str!("../../../policy/overlay/through-runs.toml"),
@@ -372,6 +377,14 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
         fix_policy.names.identity.clone(),
         synonym_lines.iter().map(|line| &line.alternatives),
     );
+    // OVL-R141, THRU-R009: the European towns, for foreign stop names.
+    let towns = TownPositions::new(sources.foreign_towns.iter().map(|town| {
+        let position = town.longitude.zip(town.latitude);
+        (
+            town.name.clone(),
+            position.map(|(lon, lat)| Coord::new(lon, lat)),
+        )
+    }));
     let (catalogue_names, catalogue_rows): (Vec<String>, Vec<_>) =
         sources.catalogues.into_iter().unzip();
     let evidence = fix::Evidence::build(
@@ -557,7 +570,7 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
         }
     }
 
-    // THRU-R001–R008: after the operator split, so a part stays on its operator's route, and
+    // THRU-R001–R010: after the operator split, so a part stays on its operator's route, and
     // before the filtered feed's copy, so both packages carry the parts. The presentation rules
     // match routes by licence, which the foreign line's route has none of.
     let mut through_run_inputs = Vec::new();
@@ -567,6 +580,7 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
             &mut timetable,
             through,
             &jdf_policy.international.domestic_country,
+            &towns,
             &precedence,
             &mut diagnostics,
         )?;
@@ -591,6 +605,7 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
             overlay,
             spec.registry.as_deref(),
             &synonym_lines,
+            &towns,
             &precedence,
             &mut diagnostics,
         )?;
@@ -921,6 +936,7 @@ fn regional_overlay(
     spec: &OverlaySpec,
     registry: Option<&Path>,
     synonym_lines: &[synonyms::Line],
+    towns: &TownPositions,
     precedence: &Precedence,
     diagnostics: &mut Diagnostics,
 ) -> Result<(Vec<(String, String)>, serde_json::Value), BuildError> {
@@ -967,6 +983,7 @@ fn regional_overlay(
             sources,
             places: &places,
             synonyms: synonym_lines,
+            towns: Some(towns),
         },
         diagnostics,
     )?;
@@ -988,6 +1005,7 @@ fn through_runs(
     timetable: &mut Timetable,
     spec: &ThroughRunsSpec,
     domestic_country: &str,
+    towns: &TownPositions,
     precedence: &Precedence,
     diagnostics: &mut Diagnostics,
 ) -> Result<(Vec<SourceInput>, serde_json::Value), BuildError> {
@@ -1014,6 +1032,7 @@ fn through_runs(
             policy: &policy,
             domestic_country,
             key_namespace: spec.key_namespace.as_deref(),
+            towns: Some(towns),
         },
         diagnostics,
     );

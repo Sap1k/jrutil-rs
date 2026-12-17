@@ -1,13 +1,15 @@
 //! A source without national lines (OVL-R137) that keys only its trips (OVL-R138), writes
-//! Czech stop names without diacritics (OVL-R139) and publishes no route colours (OVL-R140):
-//! DELFI's shape, on small timetables.
+//! Czech stop names without diacritics (OVL-R139), publishes no route colours (OVL-R140) and
+//! writes some stop names without the comma after the town (OVL-R141): DELFI's shape, on small
+//! timetables.
 
 mod support;
 
 use jr_formats::geodata::synonyms;
+use jr_geo::towns::TownPositions;
 use jr_model::edit::Precedence;
 use jr_model::timetable::{BindingMethod, CoordSource, Entity, Mode};
-use jr_model::{Diagnostics, Timetable};
+use jr_model::{Coord, Diagnostics, Timetable};
 use jr_overlay::profile::{BaseProfile, SourceProfile};
 use jr_overlay::{Overlaid, OverlayInput, SourceInput};
 use support::*;
@@ -24,6 +26,7 @@ fn applied(
     base: &Timetable,
     profile: &SourceProfile,
     feed: jr_formats::gtfs::Feed,
+    towns: Option<&TownPositions>,
 ) -> (Timetable, Overlaid) {
     let base_profile = BaseProfile::road().unwrap();
     let synonyms: Vec<synonyms::Line> = synonym_lines();
@@ -38,6 +41,7 @@ fn applied(
             }],
             places: &[],
             synonyms: &synonyms,
+            towns,
         },
         &mut Diagnostics::new(),
     )
@@ -84,7 +88,7 @@ fn ovl_r137_r138_a_source_without_national_lines_adds_its_own_trips_and_keys_the
         "",
     );
     feed.calendars[0].end_date = Some(day(6));
-    let (t, overlaid) = applied(&base.t, &profile, feed);
+    let (t, overlaid) = applied(&base.t, &profile, feed, None);
     let week = days(0..7);
 
     // R137: the national line is not owned, so the 12:00 trip runs on; the matched 10:00 trip
@@ -163,7 +167,7 @@ fn ovl_r140_a_route_without_colours_takes_the_profiles_default_colours() {
             "",
         );
         feed.routes[1].route_color = Some("123456".into());
-        let (t, _) = applied(&base.t, profile, feed);
+        let (t, _) = applied(&base.t, profile, feed, None);
         let mut routes: Vec<(String, Option<String>, Option<String>)> = t
             .routes
             .iter()
@@ -198,6 +202,53 @@ fn ovl_r140_a_route_without_colours_takes_the_profiles_default_colours() {
     );
     let upper = include_str!("../../../policy/overlay/delfi.toml").replace("00695c", "00695C");
     assert!(SourceProfile::parse(&upper).is_err());
+}
+
+#[test]
+fn ovl_r141_a_native_stop_name_takes_the_town_comma() {
+    // The base knows Alfa and Beta only; the source's Gama and Delta stops become its own.
+    let mut base = Base::new();
+    let places = four_places(&mut base);
+    base.serve(&places[..2]);
+    let feed_with = |profile: &SourceProfile| {
+        let mut feed = trip_feed(
+            profile,
+            &[("r", "7", 3)],
+            &[("r", "s", "")],
+            &[("s", "c", "10:00"), ("s", "d", "10:05")],
+            "",
+        );
+        for stop in &mut feed.stops {
+            stop.stop_name = Some(match &*stop.stop_id {
+                "c" => "Gama Nadrazi".into(),
+                "d" => "Delta, Mitte".into(),
+                _ => stop.stop_name.clone().unwrap(),
+            });
+        }
+        feed
+    };
+    let towns = TownPositions::new([
+        ("Gama".into(), Some(Coord::new(14.0, 50.02))),
+        ("Delta".into(), Some(Coord::new(14.0, 50.03))),
+    ]);
+    let native = |t: &Timetable| {
+        let mut names: Vec<String> = t
+            .places
+            .iter()
+            .filter(|(_, place)| place.id.as_str().starts_with("overlay:test-gtfs:"))
+            .map(|(_, place)| place.name.to_string())
+            .collect();
+        names.sort();
+        names
+    };
+    let profile = delfi_like();
+    let (t, _) = applied(&base.t, &profile, feed_with(&profile), Some(&towns));
+    assert_eq!(native(&t), ["Delta, Mitte", "Gama, Nadrazi"]);
+    // A profile without the setting keeps the feed's names.
+    let mut plain = delfi_like();
+    plain.stops.town_comma = None;
+    let (t, _) = applied(&base.t, &plain, feed_with(&plain), Some(&towns));
+    assert_eq!(native(&t), ["Delta, Mitte", "Gama Nadrazi"]);
 }
 
 /// Base line `5`: Petrovice,konečná and Tisá,škola 1 km apart, one trip daily.

@@ -37,7 +37,6 @@ pub(super) struct Leg<'f> {
     /// The feed trips it stands for, `trip_id` and days (THRU-R008).
     pub trips: Vec<(&'f str, DateSet)>,
     pub dates: DateSet,
-    pub headsign: Option<&'f str>,
     pub wheelchair: Tristate,
     pub bikes: Tristate,
     pub calls: Vec<ForeignCall<'f>>,
@@ -241,7 +240,6 @@ pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
                 found.legs.push(Leg {
                     trips: vec![(&trip.trip_id, dates)],
                     dates,
-                    headsign: trip.trip_headsign.as_deref(),
                     wheelchair: tristate(trip.wheelchair_accessible),
                     bikes: tristate(trip.bikes_allowed),
                     calls,

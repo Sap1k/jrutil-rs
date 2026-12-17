@@ -76,6 +76,10 @@ pub struct StopPolicy {
     pub split_flat_groups_by_name: bool,
     /// OVL-R044, R045.
     pub context: ContextPolicy,
+    /// OVL-R141: a native place's name without a comma takes one after the town its leading
+    /// words name, within these distances; none leaves names as the feed writes them.
+    #[serde(default)]
+    pub town_comma: Option<jr_geo::towns::TownComma>,
     /// OVL-R139: R042 compares stop names with their diacritics folded.
     #[serde(default)]
     pub fold_diacritics: bool,
@@ -263,6 +267,12 @@ impl SourceProfile {
                 "stops.coordinate_identity needs a positive maximum and a margin of at least 0"
                     .to_owned(),
             );
+        }
+        if stops
+            .town_comma
+            .is_some_and(|town| !(town.town_metres > 0.0 && town.neighbour_metres > 0.0))
+        {
+            problems.push("stops.town_comma needs positive distances (OVL-R141)".to_owned());
         }
         if stops.context.minimum_mapped_calls < 1 {
             problems.push("stops.context.minimum_mapped_calls must be at least 1".to_owned());

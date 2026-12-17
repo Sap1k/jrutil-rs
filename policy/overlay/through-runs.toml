@@ -18,3 +18,9 @@ maximum_change_seconds = 300
 # THRU-R005: the foreign line's route takes the cross-border bus colours of the national lines
 # (jdf_convert.toml colours.bus_cross_border), as DELFI's buses into Czechia do (OVL-R140).
 foreign_route_colours = ["00695c", "ffffff"]
+
+# THRU-R009: the town a foreign stop name starts with lies within town_metres of the stop
+# (Possendorf's and Bannewitz's stops are within 2 km of their gazetteer points, a town of the
+# same name elsewhere far further); a stop sharing a village's name lies within neighbour_metres
+# (Obercarsdorf's two stops are 600 m apart).
+town_comma = { town_metres = 15000.0, neighbour_metres = 5000.0 }

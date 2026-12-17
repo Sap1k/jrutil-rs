@@ -28,6 +28,7 @@ pub mod profile;
 pub mod projection;
 pub mod report;
 pub mod through_run;
+mod town_comma;
 pub mod train_keys;
 
 use jr_formats::geodata::registry::OverlayPlace;
@@ -60,6 +61,8 @@ pub struct OverlayInput<'a> {
     pub places: &'a [OverlayPlace],
     /// The stop-name synonym table every name matcher shares.
     pub synonyms: &'a [synonyms::Line],
+    /// R141: the towns a source's stop names may start with; none leaves them as they are.
+    pub towns: Option<&'a jr_geo::towns::TownPositions>,
 }
 
 #[derive(Debug)]

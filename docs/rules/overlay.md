@@ -2213,12 +2213,16 @@ not change.
 The rewrite adds a third profile, DELFI (`policy/overlay/delfi.toml`): Germany's national GTFS
 cut by Oběhy to the trips calling in Czechia of a reviewed list of German and Polish lines the
 CIS export lacks. Structural route tier only, trip tiers and stop settings as IDS JMK, authority
-and source-native mode bus, no capabilities, no hooks. It owns no national line
-(`authority.national_lines = false`, OVL-R137), publishes trip keys only
-(`published_keys = ["trip"]`, OVL-R138), and compares stop names with their diacritics folded
-(`stops.fold_diacritics`, OVL-R139), and gives its routes the cross-border bus colours, which
-it publishes none of (`routes.default_colours`, OVL-R140). PID and IDS JMK keep the defaults
-(national lines on, every key kind, names compared as written, the feed's colours).
+and source-native mode bus, no capabilities, no hooks. Four settings are its own, and PID and
+IDS JMK keep their defaults:
+
+- it owns no national line (`authority.national_lines = false`, OVL-R137; default on);
+- it publishes trip keys only (`published_keys = ["trip"]`, OVL-R138; default every kind);
+- it compares stop names with their diacritics folded (`stops.fold_diacritics`, OVL-R139;
+  default as written);
+- it writes what its feed lacks: the cross-border bus colours on its routes
+  (`routes.default_colours`, OVL-R140) and the comma after the town in its stop names
+  (`stops.town_comma`, OVL-R141); by default the feed's colours and names stand.
 
 Assumptions of a road/JDF base (to lift for the foreign-rail extension): the base speaks CIS
 (`cis:line` keys, `cis:line_trip` parsing, CIS licence lines for authority and presentation), JDF
@@ -2657,4 +2661,24 @@ all of the first four items by construction.
 - **Constants**: `default_colours` (default none; `["00695c", "ffffff"]` in
   `policy/overlay/delfi.toml`, the cross-border bus colours of `jdf_convert.toml`). THRU-R005
   colours the foreign line of a through run the same.
+- **Diagnostic**: none.
+
+#### OVL-R141 A source asking for it writes a comma after the town a native stop name starts with
+
+- **What**: with `stops.town_comma`, a native place's name (R047) is written `Town, rest` as
+  THRU-R009 writes a through run's (`TownPositions::town_comma`: a gazetteer town, the end of a
+  gazetteer name, or leading words another of the source's stops nearby shares, where the word
+  lists allow the cut). The place ID and every name comparison keep the feed's name. Without the
+  setting names stay as the feed writes them.
+- **Where**: `crates/jr-geo/src/towns.rs` (`TownPositions::town_comma`, shared with THRU-R009),
+  `crates/jr-overlay/src/projection/batch.rs` (`build`), `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: DELFI's VVO and some Polish stops lack the comma after the town (`Karpacz DW
+  Stokrotka`) that the national timetable and DELFI's Bavarian stops write (`Lam, Marktplatz`).
+- **Pinned by**: `ovl_r141_a_native_stop_name_takes_the_town_comma`,
+  `a_gazetteer_town_takes_the_comma_the_longest_first`,
+  `the_end_of_a_gazetteer_name_nearby_is_a_town`,
+  `leading_words_another_stop_nearby_shares_are_a_town`,
+  `the_cut_never_falls_where_the_word_lists_forbid`.
+- **Constants**: `town_comma` (default none; in `policy/overlay/delfi.toml` as in
+  `policy/overlay/through-runs.toml`); the word lists in `data/names/town_comma.toml`.
 - **Diagnostic**: none.

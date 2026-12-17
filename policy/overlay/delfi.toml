@@ -27,6 +27,9 @@ coordinate_identity = { maximum_metres = 25.0, minimum_margin_metres = 10.0 }
 context = { enabled = true, minimum_mapped_calls = 1, maximum_unresolved_groups_per_trip = 1 }
 # DELFI writes Czech stop names in ASCII (OVL-R139).
 fold_diacritics = true
+# OVL-R141: VVO and some Polish stops lack the comma after the town (`Karpacz DW Stokrotka`);
+# as the through runs (through-runs.toml town_comma).
+town_comma = { town_metres = 15000.0, neighbour_metres = 5000.0 }
 
 [trips]
 time_resolution_seconds = 60

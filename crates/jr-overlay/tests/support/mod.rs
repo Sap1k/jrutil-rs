@@ -298,6 +298,7 @@ pub fn run<'a>(
             }],
             places,
             synonyms,
+            towns: None,
         },
         diagnostics,
     )

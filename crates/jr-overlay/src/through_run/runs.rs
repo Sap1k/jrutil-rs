@@ -1,5 +1,6 @@
 //! The reviewed list of through runs and the pass's policy.
 
+use jr_geo::towns::TownComma;
 use serde::Deserialize;
 
 const POLICY: &str = include_str!("../../../../policy/overlay/through-runs.toml");
@@ -77,7 +78,7 @@ pub fn parse(text: &str) -> Result<Vec<Run>, RunsError> {
 }
 
 /// The pass's thresholds (`policy/overlay/through-runs.toml`).
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     /// How far apart the two feeds' times at the join and along the shared section may be for
@@ -92,6 +93,9 @@ pub struct Policy {
     pub maximum_change_seconds: i32,
     /// The background and text colour of the foreign line's route (THRU-R005).
     pub foreign_route_colours: [Box<str>; 2],
+    /// How far from a foreign stop the town its name starts with, or another stop naming it,
+    /// may lie (THRU-R009).
+    pub town_comma: TownComma,
 }
 
 impl Policy {

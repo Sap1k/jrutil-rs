@@ -1,7 +1,8 @@
-//! The through-run fixture (THRU-R001–R008): line 001398 in a small base timetable and a
+//! The through-run fixture (THRU-R001–R010): line 001398 in a small base timetable and a
 //! foreign feed of the 360.
 
 use jr_formats::gtfs::{self, Feed, Options};
+use jr_geo::towns::TownPositions;
 use jr_model::edit::Precedence;
 use jr_model::timetable::{CoordSource, Mode, Trip};
 use jr_model::{DateSet, Diagnostics, PlaceId, Timetable, TripId};
@@ -149,13 +150,14 @@ pub fn runs() -> Vec<Run> {
 
 /// The pass over `base` and `feed`, applied; the timetable passes `check()` (apply checks it).
 pub fn applied(base: &Timetable, feed: &Feed) -> (Timetable, Summary, Vec<(String, String)>) {
-    applied_with(base, feed, None)
+    applied_with(base, feed, None, None)
 }
 
 pub fn applied_with(
     base: &Timetable,
     feed: &Feed,
     key_namespace: Option<&str>,
+    towns: Option<&TownPositions>,
 ) -> (Timetable, Summary, Vec<(String, String)>) {
     let runs = runs();
     let policy = Policy::builtin();
@@ -168,6 +170,7 @@ pub fn applied_with(
             policy: &policy,
             domestic_country: "CZ",
             key_namespace,
+            towns,
         },
         &mut diagnostics,
     );
