@@ -22,6 +22,7 @@ use super::summary::Summary;
 use super::{keys, transfers};
 use crate::PASS;
 use crate::authority::{Authority, TargetRoute};
+use crate::gtfs_codes::{boarding, tristate};
 use crate::matching::Matches;
 use crate::prepare::{MatchMethod, PlaceRef, Prepared};
 use crate::profile::Capability;
@@ -104,8 +105,20 @@ pub const OVL_R135: Rule = Rule {
     summary: "a source's place zones apply only to the output trips that source states",
 };
 
+/// A route the source adds without a colour of its own takes the profile's
+/// `routes.default_colours`, background and text together; a route with a colour keeps the
+/// feed's pair. Without the setting the feed's colours stand as they are.
+///
+/// DELFI publishes no route colours, and a route without one is painted in the app's theme
+/// colour, which reads as neither a Czech regional nor a cross-border bus.
+pub const OVL_R140: Rule = Rule {
+    id: "OVL-R140",
+    summary: "a source route without colours takes the profile's default colours",
+};
+
 pub const RULES: &[Rule] = &[
     OVL_R091, OVL_R098, OVL_R101, OVL_R102, OVL_R104, OVL_R111, OVL_R117, OVL_R130, OVL_R135,
+    OVL_R140,
 ];
 
 /// One output trip: a part of a base trip, an unchanged base trip, or an addition.
@@ -289,6 +302,17 @@ pub fn build(
         let mode = source.routes[route.route as usize]
             .mode
             .unwrap_or(Mode::Bus);
+        // R140.
+        let (color, text_color) = match (
+            &feed_route.route_color,
+            &source.profile.routes.default_colours,
+        ) {
+            (None, Some([color, text])) => (Some(color.clone()), Some(text.clone())),
+            _ => (
+                feed_route.route_color.clone(),
+                feed_route.route_text_color.clone(),
+            ),
+        };
         let handle = b.add_route(
             crate::authority::OVL_R059,
             Route {
@@ -300,8 +324,8 @@ pub fn build(
                 long_name: feed_route.route_long_name.clone(),
                 description: feed_route.route_desc.clone(),
                 url: feed_route.route_url.clone(),
-                color: feed_route.route_color.clone(),
-                text_color: feed_route.route_text_color.clone(),
+                color,
+                text_color,
                 sort_order: feed_route.route_sort_order,
                 timetable_kind: TimetableKind::Regular,
             },
@@ -376,11 +400,7 @@ pub fn build(
                 source_name: None,
                 description: None,
                 position,
-                wheelchair_boarding: match row.wheelchair_boarding {
-                    Some(1) => Tristate::Yes,
-                    Some(2) => Tristate::No,
-                    _ => Tristate::Unknown,
-                },
+                wheelchair_boarding: tristate(row.wheelchair_boarding),
             },
         );
         summary.posts_added += 1;
@@ -610,12 +630,6 @@ pub fn build(
                 .out(addition.source, call.stop)
                 .expect("projected calls are placed");
             let row = source.feed.stop_times.get(call.row as usize);
-            let boarding = |code: Option<i32>| match code {
-                Some(1) => jr_model::timetable::Boarding::None,
-                Some(2) => jr_model::timetable::Boarding::PhoneAgency,
-                Some(3) => jr_model::timetable::Boarding::AskDriver,
-                _ => jr_model::timetable::Boarding::Regular,
-            };
             let stop_headsign = addition.stop_headsigns[ordinal]
                 .as_deref()
                 .map(|h| b.string(h));
@@ -649,11 +663,6 @@ pub fn build(
             .block_id
             .as_deref()
             .map(|block| b.string(&format!("{}:{block}", source.source_id())));
-        let tristate = |value: Option<i32>| match value {
-            Some(1) => Tristate::Yes,
-            Some(2) => Tristate::No,
-            _ => Tristate::Unknown,
-        };
         let handle = b.add_trip(
             super::additions::OVL_R090,
             Trip {
@@ -798,6 +807,20 @@ pub struct Context<'c, 'p> {
 }
 
 impl Context<'_, '_> {
+    /// OVL-R137: every output of a binding's base trip, with the dates it shares with the binding.
+    pub fn base_slices(&self, binding: usize) -> Vec<(usize, DateSet)> {
+        let b = &self.matches.bindings[binding];
+        self.of_base
+            .get(&b.candidate.base_trip)
+            .into_iter()
+            .flatten()
+            .filter_map(|&o| {
+                let dates = self.outputs[o].dates & b.dates;
+                (!dates.is_empty()).then_some((o, dates))
+            })
+            .collect()
+    }
+
     /// The outputs of a binding's base trip whose selection agrees with the binding's, with the
     /// dates they share (F#'s `slicesForBinding`).
     pub fn slices_for(&self, binding: usize, selection: &Selection) -> Vec<(usize, DateSet)> {

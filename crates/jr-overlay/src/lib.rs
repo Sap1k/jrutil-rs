@@ -21,6 +21,7 @@
 //! See ARCHITECTURE.md.
 
 pub mod authority;
+mod gtfs_codes;
 pub mod matching;
 pub mod prepare;
 pub mod profile;

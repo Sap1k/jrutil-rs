@@ -14,3 +14,7 @@ maximum_end_difference_seconds = 600
 # timetable shows one bus; one change, and up to five minutes, cover it.
 maximum_changes = 1
 maximum_change_seconds = 300
+
+# THRU-R005: the foreign line's route takes the cross-border bus colours of the national lines
+# (jdf_convert.toml colours.bus_cross_border), as DELFI's buses into Czechia do (OVL-R140).
+foreign_route_colours = ["00695c", "ffffff"]

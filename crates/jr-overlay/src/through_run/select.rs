@@ -8,6 +8,7 @@ use jr_model::timetable::{Call, Entity, Namespace, Tristate};
 use jr_model::{Coord, DateSet, RouteId, Timetable, TripId};
 
 use super::{Policy, Run, Side};
+use crate::gtfs_codes::tristate;
 use crate::prepare::services;
 
 pub(super) struct National {
@@ -33,6 +34,8 @@ pub(super) struct ForeignCall<'f> {
 /// The foreign feed's trips with one call pattern: a feed may repeat a run under several IDs,
 /// even on one day.
 pub(super) struct Leg<'f> {
+    /// The feed trips it stands for, `trip_id` and days (THRU-R008).
+    pub trips: Vec<(&'f str, DateSet)>,
     pub dates: DateSet,
     pub headsign: Option<&'f str>,
     pub wheelchair: Tristate,
@@ -127,14 +130,6 @@ pub(super) fn national_trips(t: &Timetable, run: &Run, domestic: &str) -> Vec<Na
         });
     }
     found
-}
-
-fn tristate(value: Option<i32>) -> Tristate {
-    match value {
-        Some(1) => Tristate::Yes,
-        Some(2) => Tristate::No,
-        _ => Tristate::Unknown,
-    }
 }
 
 /// R001, foreign side: every trip of the run's foreign line that does not pass the join, as
@@ -239,10 +234,12 @@ pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
             Some(&leg) => {
                 let leg = &mut found.legs[leg];
                 leg.dates = leg.dates | dates;
+                leg.trips.push((&trip.trip_id, dates));
             }
             None => {
                 patterns.insert(calls.clone(), found.legs.len());
                 found.legs.push(Leg {
+                    trips: vec![(&trip.trip_id, dates)],
                     dates,
                     headsign: trip.trip_headsign.as_deref(),
                     wheelchair: tristate(trip.wheelchair_accessible),

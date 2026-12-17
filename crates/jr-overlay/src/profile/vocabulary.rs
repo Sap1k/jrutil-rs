@@ -62,3 +62,19 @@ pub enum Capability {
     Schedules,
     Headsigns,
 }
+
+/// What a source's published keys may name (OVL-R138): its trips (R112, R113, R131), its routes
+/// and stops (R114), its calls (R116).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyKind {
+    Trip,
+    Route,
+    Stop,
+    Call,
+}
+
+impl KeyKind {
+    /// Every kind, the default of a profile that lists none.
+    pub const ALL: [KeyKind; 4] = [Self::Trip, Self::Route, Self::Stop, Self::Call];
+}

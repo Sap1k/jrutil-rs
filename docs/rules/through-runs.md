@@ -23,9 +23,10 @@ Inputs:
   filtered feed is copied off, so both packages carry the split;
 - the reviewed runs file (`jrunify-ext-geodata/through-runs/through-runs-v1.toml`): per run the
   CIS line, the national join stop by its published name, and the foreign agency, line and join
-  stop by name, and the foreign stops' country. Names, because gtfs.de regenerates its IDs with
-  every release;
-- the foreign GTFS feed (the build's DELFI subset);
+  stop by name, and the foreign stops' country. Names, because they read the same in both
+  timetables, while a foreign trip ID lasts one timetable release at best;
+- the foreign GTFS feed (the build's DELFI subset, from Mobility Database `mdb-3215`) and its key
+  namespace prefix (`delfi`, THRU-R008);
 - `policy/overlay/through-runs.toml`.
 
 #### THRU-R001 Selection
@@ -103,11 +104,14 @@ Inputs:
   so both parts share it. Other calls are at places `jdf:through:<run>:stop:<hash of the stop
   name>`, one per foreign stop name, at the centre of the feed's stops of that name, in the run's
   foreign country, each with an unspecified boarding point. The trips run under one route per
-  run, `jdf:route:<line>:through:<foreign line>`, with the foreign line number as its short name
-  and the agency, mode and route type of the first paired national trip's route.
+  run, `jdf:route:<line>:through:<foreign line>`, with the foreign line number as its short name,
+  the agency, mode and route type of the first paired national trip's route, and the policy's
+  `foreign_route_colours`.
 - **Why**: the bus is run by the national line's operator throughout; the foreign feed names
   only the integrated transport system. IDs are derived from what stays stable: the national
   trip and the stop names.
+- **Constants**: `foreign_route_colours` = `00695c` on `ffffff`, the cross-border bus colours of
+  the national lines (`jdf_convert.toml`); the foreign feed's colours, if any, are its system's.
 - **Pinned by**: `thru_r005_*`.
 
 #### THRU-R006 In-seat link
@@ -133,3 +137,16 @@ Inputs:
 - **Diagnostic**: `through_run_change` (info, subject the national trip, with the change stops
   and the days).
 - **Pinned by**: `thru_r007_*`.
+
+#### THRU-R008 Keys of the added legs
+
+- **What**: with a key namespace in the spec (`[jdf.through_runs] key_namespace`), each added leg
+  gets the key `<namespace>:gtfs_trip_id` = the feed trip's `trip_id`, per contiguous run of the
+  days the feed trip and the leg share, binding `source_native`, as the overlay keys the trips it
+  adds (OVL-R112). A leg merged from several feed trips with the same calls (THRU-R007) carries
+  each one's ID on that trip's own days. Without a namespace no key is written.
+- **Why**: DELFI's realtime names its trips by `trip_id`; the 360 legs of 001398 are DELFI
+  trips, and DELFI's cross-border trips are keyed the same way by the overlay (OVL-R137, R138).
+- **Constants**: none; the namespace must be in the serving contract (`delfi:gtfs_trip_id`).
+- **Diagnostic**: none (the summary's `keys_added`).
+- **Pinned by**: `thru_r008_each_added_leg_is_keyed_by_its_feed_trip`.

@@ -1,0 +1,48 @@
+# The DELFI source profile (docs/rules/overlay.md section 5): Germany's national GTFS (Mobility
+# Database mdb-3215), cut by Oběhy to the trips into Czechia of a reviewed list of German and
+# Polish lines the CIS export lacks (jrunify-ext-geodata/delfi/cross-border-v1.toml). It adds
+# them; a trip that matches a national trip all the same is already there and changes nothing
+# (OVL-R137).
+
+source_id = "delfi-gtfs"
+key_namespace = "delfi"
+maximum_snapshot_skew_days = 7
+# OVL-R138: realtime names DELFI's trips by trip_id only (the phase-2 TripUpdates).
+published_keys = ["trip"]
+
+[routes]
+excluded_route_types = [2]
+excluded_modes = ["rail"]
+# The line number and mode find a national route of the same number, should a listed line have
+# one; its matched trips are then left be (OVL-R137).
+tiers = ["structural_trip_evidence"]
+# OVL-R140: DELFI publishes no route colours; its buses into Czechia take the cross-border bus
+# colours of the national lines (jdf_convert.toml colours.bus_cross_border).
+default_colours = ["00695c", "ffffff"]
+
+[stops]
+maximum_distance_metres = 300.0
+split_flat_groups_by_name = true
+coordinate_identity = { maximum_metres = 25.0, minimum_margin_metres = 10.0 }
+context = { enabled = true, minimum_mapped_calls = 1, maximum_unresolved_groups_per_trip = 1 }
+# DELFI writes Czech stop names in ASCII (OVL-R139).
+fold_diacritics = true
+
+[trips]
+time_resolution_seconds = 60
+exact_pattern_proximity = true
+keep_source_calls = true
+# OVL-R136: strongest first; as IDS JMK.
+tiers = ["full_signature", "pattern_endpoints", "pattern_first", "pattern_nearest", "pattern_edit_nearest"]
+# OVL-R133: as PID and IDS JMK.
+maximum_first_departure_delta_seconds = 420
+pattern_edit = { enabled = true, maximum_edits = 3, minimum_agreement = 0.9, require_same_endpoints = true }
+
+[authority]
+modes = ["bus"]
+source_native_modes = ["bus"]
+# OVL-R137: DELFI's line numbers are its associations', not CIS lines.
+national_lines = false
+
+# OVL-R137: none; DELFI never changes a national trip, stop or route.
+[capabilities]

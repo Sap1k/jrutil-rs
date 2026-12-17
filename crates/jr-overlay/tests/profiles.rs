@@ -2,8 +2,9 @@
 
 mod support;
 
+use jr_model::timetable::Mode;
 use jr_overlay::profile::{
-    BaseProfile, Capability, ProfileError, RouteTier, SourceProfile, TripTier,
+    BaseProfile, Capability, KeyKind, ProfileError, RouteTier, SourceProfile, TripTier,
 };
 
 #[test]
@@ -41,6 +42,55 @@ fn ovl_shipped_profiles_parse_with_their_effective_values() {
     assert_eq!(jmk.reader().raw, vec![Box::from("api.txt")]);
     let base = BaseProfile::road().unwrap();
     assert!(base.dated_by_departure);
+    // OVL-R137, R138: PID and IDS JMK keep every key kind and may own national lines; DELFI
+    // adds its own bus trips, states nothing and keys its trips only.
+    assert!(pid.authority.national_lines && jmk.authority.national_lines);
+    assert_eq!(pid.published_keys, KeyKind::ALL);
+    assert_eq!(jmk.published_keys, KeyKind::ALL);
+    let delfi = SourceProfile::builtin("delfi").unwrap().unwrap();
+    assert_eq!(
+        (&*delfi.source_id, &*delfi.key_namespace),
+        ("delfi-gtfs", "delfi")
+    );
+    assert!(!delfi.authority.national_lines);
+    assert!(delfi.capabilities.is_empty());
+    assert_eq!(delfi.published_keys, [KeyKind::Trip]);
+    assert_eq!(delfi.authority.source_native_modes, [Mode::Bus]);
+}
+
+fn delfi_with(from: &str, to: &str) -> Result<SourceProfile, ProfileError> {
+    let text = include_str!("../../../policy/overlay/delfi.toml");
+    assert!(text.contains(from), "{from}");
+    SourceProfile::parse(&text.replacen(from, to, 1))
+}
+
+#[test]
+fn ovl_r137_a_source_without_national_lines_states_nothing() {
+    assert!(matches!(
+        delfi_with("[capabilities]", "[capabilities]\nschedules = {}"),
+        Err(ProfileError::Invalid { .. })
+    ));
+    assert!(matches!(
+        delfi_with(
+            "national_lines = false",
+            "national_lines = false\n[[authority.integrated_systems]]\nsystem = \"30001\"\nmaximum_silenced_lines = 1"
+        ),
+        Err(ProfileError::Invalid { .. })
+    ));
+    assert!(delfi_with("national_lines = false", "national_lines = true").is_ok());
+}
+
+#[test]
+fn ovl_r138_published_key_kinds_are_distinct_and_ordered() {
+    assert!(delfi_with("[\"trip\"]", "[\"trip\", \"call\"]").is_ok());
+    assert!(matches!(
+        delfi_with("[\"trip\"]", "[\"call\", \"trip\"]"),
+        Err(ProfileError::Invalid { .. })
+    ));
+    assert!(matches!(
+        delfi_with("[\"trip\"]", "[\"trips\"]"),
+        Err(ProfileError::Toml(_))
+    ));
 }
 
 fn pid_with(from: &str, to: &str) -> Result<SourceProfile, ProfileError> {

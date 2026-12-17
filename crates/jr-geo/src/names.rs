@@ -39,7 +39,24 @@ pub use synonyms::SynonymConflict;
 
 use profile::CharacterMap;
 
-/// A name's comparable form: transliterated (the table, for example `ß→ss`, `Ł→L` and the
+/// The shared Latin letters and their bare forms (`data/names/latin_letters.toml`).
+const LATIN_LETTERS: &str = include_str!("../../../data/names/latin_letters.toml");
+
+/// One character to its bare form: the letters of the region's place names without their
+/// diacritics (`ř` to `r`, `ß` to `ss`). Rail point names (CZPTT-R090) and a profile folding
+/// diacritics ([`Profile::folding_latin_letters`], OVL-R139) read this one table.
+pub fn latin_letters() -> BTreeMap<String, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct File {
+        transliteration: BTreeMap<String, String>,
+    }
+    toml::from_str::<File>(LATIN_LETTERS)
+        .expect("data/names/latin_letters.toml is valid")
+        .transliteration
+}
+
+/// A name's comparable form: transliterated (the shared table [`latin_letters`], for example `ß→ss`, `Ł→L` and the
 /// decompositions of accented Latin letters), combining marks removed, every run of characters
 /// that are neither letters nor digits replaced by one space, trimmed, upper-cased.
 ///
@@ -163,8 +180,6 @@ pub struct NameTables {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawNameTables {
-    /// One character to its replacement (R090).
-    transliteration: BTreeMap<String, String>,
     /// Inclusive ranges of combining marks that are dropped (R090).
     marks: Vec<(char, char)>,
     /// Trailing tokens a railway core drops, as written; normalised on load (R091).
@@ -182,7 +197,7 @@ impl TryFrom<RawNameTables> for NameTables {
     type Error = String;
 
     fn try_from(raw: RawNameTables) -> Result<Self, String> {
-        let characters = CharacterMap::new(raw.transliteration, raw.marks, profile::Case::Upper)?;
+        let characters = CharacterMap::new(latin_letters(), raw.marks, profile::Case::Upper)?;
         let mut tables = NameTables {
             profile: Profile::rail(characters),
             railway_suffixes: BTreeSet::new(),

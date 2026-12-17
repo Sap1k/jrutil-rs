@@ -1501,7 +1501,8 @@ CZPTT sidecars are byte-identical`. **Proposed verdict:** drop (AGENTS rule 8: n
 - **Why:** cross-border names with diacritics.
 - **Pinned by:** `PerformanceEquivalenceTests.CZPTT name normalization matches the previous
   implementation`, OSM tests.
-- **Constants:** transliteration table → `data/names/transliteration.csv`.
+- **Constants:** the transliteration table `data/names/latin_letters.toml`, shared with
+  OVL-R139; the combining-mark ranges in `policy/rail_coordinates.toml` `[names]`.
 - **Diagnostic:** none.
 - **Proposed verdict:** port (the one name normaliser, AGENTS rule 5).
 

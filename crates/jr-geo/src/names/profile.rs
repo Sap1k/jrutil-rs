@@ -116,6 +116,23 @@ impl TryFrom<RawProfile> for Profile {
 }
 
 impl Profile {
+    /// This profile with the shared Latin letters ([`super::latin_letters`]) transliterated to
+    /// their bare forms as well, where its own table names no replacement (OVL-R139).
+    pub fn folding_latin_letters(&self) -> Profile {
+        let mut folded = self.clone();
+        for (from, to) in super::latin_letters() {
+            let mut chars = from.chars();
+            if let (Some(character), None) = (chars.next(), chars.next()) {
+                folded
+                    .characters
+                    .transliteration
+                    .entry(character)
+                    .or_insert_with(|| to.into_boxed_str());
+            }
+        }
+        folded
+    }
+
     /// The rail profile of CZPTT-R090: the tables' character map, upper case, letters and
     /// numbers only, no replacements, no synonyms.
     pub(super) fn rail(characters: CharacterMap) -> Self {

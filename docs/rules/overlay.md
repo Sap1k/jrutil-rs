@@ -988,7 +988,9 @@ publishes from it (serving §2).
 #### OVL-R040 Reviewed stop override tier
 
 - **What**: overrides by `source_id` (combined group ID). Rows whose `[valid_from, valid_to]`
-  overlaps the window at all apply (whole window). Target resolution: `jdf-stop-place-name` →
+  overlaps the window at all apply (whole window); a row that misses it is diagnosed
+  (`stop_override_out_of_horizon`, a warning: the GVD 2026 PID overrides lapsed unseen at the
+  2026-12-13 timetable change). Target resolution: `jdf-stop-place-name` →
   stable name key of `target_id` must find exactly one base group (else
   `stop_override_target_ambiguous` / `stop_override_target_missing`); `jdf-stop-place` → the ID as
   given; other namespaces → `stop_override_namespace_unsupported`. Distinct targets: one → if a
@@ -999,7 +1001,7 @@ publishes from it (serving §2).
 - **Why**: override notes: "PID platforms remain just beyond the automatic 125 m radius".
 - **Pinned by**: `Overlay enriches non-rail facts…` (`reviewed_override`).
 - **Constants**: namespaces `jdf-stop-place-name`, `jdf-stop-place`.
-- **Diagnostic**: the five codes above.
+- **Diagnostic**: the six codes above.
 - **Proposed verdict**: port as tier 1 of stop matching; a failed override quarantines the group
   (fix B11); `jdf-stop-place` targets become registry stop numbers, not IDs.
 
@@ -2208,6 +2210,16 @@ not change.
 | Maximum unresolved groups per trip | – (gets 2 in candidate) | candidate 2 | per policy | policy (max-merged) |
 | Snapshot skew | 7 days | 7 days | per policy | policy |
 
+The rewrite adds a third profile, DELFI (`policy/overlay/delfi.toml`): Germany's national GTFS
+cut by Oběhy to the trips calling in Czechia of a reviewed list of German and Polish lines the
+CIS export lacks. Structural route tier only, trip tiers and stop settings as IDS JMK, authority
+and source-native mode bus, no capabilities, no hooks. It owns no national line
+(`authority.national_lines = false`, OVL-R137), publishes trip keys only
+(`published_keys = ["trip"]`, OVL-R138), and compares stop names with their diacritics folded
+(`stops.fold_diacritics`, OVL-R139), and gives its routes the cross-border bus colours, which
+it publishes none of (`routes.default_colours`, OVL-R140). PID and IDS JMK keep the defaults
+(national lines on, every key kind, names compared as written, the feed's colours).
+
 Assumptions of a road/JDF base (to lift for the foreign-rail extension): the base speaks CIS
 (`cis:line` keys, `cis:line_trip` parsing, CIS licence lines for authority and presentation), JDF
 detour routes, LinExt integrated systems, ` [?]` estimated names, JDF departure-day dating
@@ -2573,3 +2585,76 @@ all of the first four items by construction.
 - **Pinned by**: `ovl_r136_a_profile_lists_its_tiers_strongest_first`.
 - **Constants**: none.
 - **Diagnostic**: a profile error (fatal, verdict Q11).
+
+#### OVL-R137 A source without national lines adds its own trips and leaves matched ones be
+
+- **What**: a profile with `authority.national_lines = false` takes R057's last branch for every
+  trip: its identity is its own source route, so its trips in authority modes are candidates on
+  derived routes (R059) and no national line has owned dates (R061–R063 leave the base alone).
+  Trip matching is unchanged, but a binding of such a source's trip claims nothing: R082–R085
+  skip it, the trip counts as represented on the binding's dates (so R090 does not add it
+  there), and the base trip keeps its ID, days, times and posts. R112 keys the source trip on
+  every output of the base trip over the dates they share (`structural_match`). Such a profile
+  may grant no capability and has no line claim hook and no integrated systems (a profile error
+  otherwise). A source trip extending a matched base trip's calls is represented all the same:
+  the base trip is the licence's own record.
+- **Where**: `crates/jr-overlay/src/authority.rs` (`identity`),
+  `crates/jr-overlay/src/projection/claims.rs` (`witness`),
+  `crates/jr-overlay/src/projection/keys.rs`, `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: DELFI's line numbers are its associations'. Its 398 is the national 398 only where a
+  trip matches; under R057's structural branch it would own the national line's dates and retire
+  every 398 trip it lacks. A matched trip is a Czech-licensed bus already in the timetable, whose
+  record DELFI must not change.
+- **Pinned by**: `ovl_r137_r138_a_source_without_national_lines_adds_its_own_trips_and_keys_the_matched_ones`,
+  `ovl_r137_a_source_without_national_lines_states_nothing`.
+- **Constants**: `national_lines` (default `true`; `false` in `policy/overlay/delfi.toml`).
+- **Diagnostic**: a profile error (fatal, verdict Q11) for a capability, line claim or
+  integrated system.
+
+#### OVL-R138 A source publishes only the kinds of key its profile lists
+
+- **What**: `published_keys` lists the kinds of key a source's namespace publishes, distinct and
+  in the order `trip`, `route`, `stop`, `call`: trip keys (R112, R113, R131), route and stop keys
+  (R114), call keys (R116). Absent, every kind. Matching and projection do not change.
+- **Where**: `crates/jr-overlay/src/projection/keys.rs`, `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: DELFI's realtime (TripUpdates) names a trip and nothing else and goes in as one delay
+  per trip, so its routes, stops and calls would be keys nothing reads.
+- **Pinned by**: `ovl_r137_r138_a_source_without_national_lines_adds_its_own_trips_and_keys_the_matched_ones`,
+  `ovl_r138_published_key_kinds_are_distinct_and_ordered`.
+- **Constants**: `published_keys = ["trip"]` in `policy/overlay/delfi.toml`.
+- **Diagnostic**: a profile error for an unknown, repeated or misordered kind.
+
+#### OVL-R139 A source writing stop names without diacritics is compared with them folded
+
+- **What**: with `stops.fold_diacritics`, R042's name plus distance tier ranks the source's
+  stop name against each base place's name with R033's token profile extended by the shared
+  Latin letters (`data/names/latin_letters.toml`, the table of CZPTT-R090): `ř` is `r`, `ß` is
+  `ss` on both sides. R033's word rules then apply as always. Coordinate identity (R043),
+  context (R044) and every other name rule are unchanged.
+- **Where**: `crates/jr-overlay/src/prepare/names.rs` (`Names::rank_folded`),
+  `crates/jr-geo/src/names/profile.rs` (`Profile::folding_latin_letters`),
+  `crates/jr-overlay/src/prepare/stops.rs` (`automatic`), `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: DELFI writes Czech stop names in ASCII (`Petrovice Konecna` for `Petrovice,konečná`).
+  Compared exactly, a Czech stop it calls at found its national place only within R043's 25 m
+  and otherwise became a copy of it 30 m away, cut off from the national trips.
+- **Pinned by**: `ovl_r139_a_source_without_diacritics_finds_the_national_place_by_its_folded_name`,
+  `ovl_r139_folded_names_compare_without_diacritics`.
+- **Constants**: `fold_diacritics` (default `false`; `true` in `policy/overlay/delfi.toml`).
+- **Diagnostic**: none of its own; R042's ambiguity warning as before.
+
+#### OVL-R140 A source route without colours takes the profile's default colours
+
+- **What**: a route the source adds (R059's derived route) whose feed row has no `route_color`
+  takes `routes.default_colours`, background and text together. A route with a background
+  colour keeps the feed's pair, a missing text colour included. Without the setting the feed's
+  colours stand. The profile is refused unless both are six lower-case hex digits.
+- **Where**: `crates/jr-overlay/src/projection/batch.rs` (`build`),
+  `crates/jr-overlay/src/profile/source.rs`.
+- **Why**: DELFI publishes no route colours. A route without one is painted in the app's theme
+  colour and reads as neither a Czech regional nor a cross-border bus; DELFI's buses into
+  Czechia are cross-border buses.
+- **Pinned by**: `ovl_r140_a_route_without_colours_takes_the_profiles_default_colours`.
+- **Constants**: `default_colours` (default none; `["00695c", "ffffff"]` in
+  `policy/overlay/delfi.toml`, the cross-border bus colours of `jdf_convert.toml`). THRU-R005
+  colours the foreign line of a through run the same.
+- **Diagnostic**: none.

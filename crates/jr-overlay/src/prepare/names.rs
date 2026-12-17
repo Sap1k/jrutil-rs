@@ -51,7 +51,19 @@ pub const OVL_R035: Rule = Rule {
     summary: "a headsign resolves to the one destination name it abbreviates",
 };
 
-pub const RULES: &[Rule] = &[OVL_R032, OVL_R033, OVL_R034, OVL_R035];
+/// A profile with `stops.fold_diacritics` compares stop names, for R042's name plus distance
+/// tier only, with the shared Latin letters (`data/names/latin_letters.toml`) folded to their
+/// bare forms on both sides (`Petrovice Konecna` and `Petrovice,konečná`); R033's word rules
+/// are unchanged.
+///
+/// DELFI writes Czech stop names in ASCII; with words compared exactly, a Czech stop it calls at
+/// would find its national place only within R043's 25 m, and became a copy otherwise.
+pub const OVL_R139: Rule = Rule {
+    id: "OVL-R139",
+    summary: "a source writing stop names without diacritics is compared with them folded",
+};
+
+pub const RULES: &[Rule] = &[OVL_R032, OVL_R033, OVL_R034, OVL_R035, OVL_R139];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,6 +78,8 @@ struct NameFile {
 pub struct Names {
     group_name: Profile,
     ranker: StopNameRanker,
+    /// R139: R033 over the folded words.
+    folded: StopNameRanker,
     headsigns: HeadsignTables,
 }
 
@@ -73,10 +87,15 @@ impl Names {
     pub fn new(synonym_lines: &[synonyms::Line]) -> Self {
         let file: NameFile =
             toml::from_str(OVERLAY_NAMES).expect("data/names/overlay_names.toml is valid");
-        let lines = synonym_lines.iter().map(|line| line.alternatives.iter());
+        let lines = || synonym_lines.iter().map(|line| line.alternatives.iter());
+        let folded = RankTables {
+            tokens: file.rank.tokens.folding_latin_letters(),
+            ..file.rank.clone()
+        };
         Names {
             group_name: file.group_name,
-            ranker: StopNameRanker::new(file.rank, lines),
+            ranker: StopNameRanker::new(file.rank, lines()),
+            folded: StopNameRanker::new(folded, lines()),
             headsigns: file.headsigns,
         }
     }
@@ -96,6 +115,11 @@ impl Names {
         self.ranker.rank(left, right)
     }
 
+    /// R139: R033 with both names' diacritics folded.
+    pub fn rank_folded(&self, left: &str, right: &str) -> Option<u32> {
+        self.folded.rank(left, right)
+    }
+
     /// R035.
     pub fn resolve_headsign(
         &self,
@@ -104,5 +128,26 @@ impl Names {
     ) -> (Option<String>, HeadsignReason) {
         self.ranker
             .resolve_headsign(&self.headsigns, raw, destinations)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Names;
+
+    #[test]
+    fn ovl_r139_folded_names_compare_without_diacritics() {
+        let names = Names::new(&[]);
+        assert_eq!(names.rank("Petrovice Konecna", "Petrovice,konečná"), None);
+        assert_eq!(
+            names.rank_folded("Petrovice Konecna", "Petrovice,konečná"),
+            Some(0)
+        );
+        assert_eq!(
+            names.rank_folded("Pec p. Snezkou, aut.st.", "Pec p.Sněžkou,aut.st."),
+            Some(0)
+        );
+        // R033's word rules stay: a different word is still a different name.
+        assert_eq!(names.rank_folded("Tisa, skola", "Tisá,statek"), None);
     }
 }

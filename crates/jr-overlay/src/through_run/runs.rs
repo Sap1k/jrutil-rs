@@ -28,7 +28,8 @@ pub struct Run {
     pub foreign: Foreign,
 }
 
-/// The foreign feed's side of a run, by names: the feed's own IDs change with every release.
+/// The foreign feed's side of a run, by names as a person reads them in its timetable: the runs
+/// file is reviewed against the published timetables, not against a feed release.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Foreign {
@@ -89,6 +90,8 @@ pub struct Policy {
     pub maximum_changes: usize,
     /// The longest wait at such a change (THRU-R007).
     pub maximum_change_seconds: i32,
+    /// The background and text colour of the foreign line's route (THRU-R005).
+    pub foreign_route_colours: [Box<str>; 2],
 }
 
 impl Policy {

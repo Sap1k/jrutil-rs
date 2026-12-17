@@ -1,0 +1,223 @@
+//! Through runs (THRU-R003–R006, R008): the edits of a paired national trip.
+
+mod support;
+
+use jr_model::identity::through_run as ids;
+use jr_model::timetable::{Entity, Transfer, TransferKind};
+use jr_model::{Date, TripId};
+use support::through_runs::*;
+use support::*;
+
+#[test]
+fn thru_r003_days_past_the_feed_keep_the_whole_trip() {
+    let line = line();
+    let feed = foreign_feed(&[("f1", "r", "s1", "Dresden")], &outbound("f1", "11:30"));
+    let (t, summary, diagnostics) = applied(&line.base.t, &feed);
+    let whole = &t.trips[line.outward];
+    assert_eq!(running(&t, whole), days(28..60));
+    assert_eq!(whole.calls.len(), 5);
+    assert_eq!(codes(&diagnostics, "through_run_beyond_feed"), 2);
+    assert_eq!(
+        codes(&diagnostics, "through_run_unpaired"),
+        1,
+        "homeward has no partner"
+    );
+    assert_eq!(summary.beyond_feed_trips, 2);
+    let part_id = ids::part(&whole.id, &days(0..28));
+    let part = trip(&t, part_id.as_str());
+    assert_eq!(running(&t, part), days(0..28));
+}
+
+#[test]
+fn thru_r003_one_run_under_several_foreign_ids_is_one_part() {
+    let line = line();
+    let stop_times = format!(
+        "{}{}",
+        outbound("week1", "11:30"),
+        outbound("week2", "11:30")
+    );
+    let feed = foreign_feed(
+        &[
+            ("week1", "r", "s2", "Dresden"),
+            ("week2", "r", "s3", "Dresden"),
+        ],
+        &stop_times,
+    );
+    let (t, summary, _) = applied_with(&line.base.t, &feed, Some("delfi"));
+    assert_eq!(summary.added_trips, 1);
+    let part_id = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    assert_eq!(running(&t, trip(&t, part_id.as_str())), days(0..28));
+    // THRU-R008: the one leg carries each feed trip's ID on that trip's days.
+    let keys: Vec<(&str, Date, Date)> = t
+        .keys
+        .iter()
+        .filter(|key| key.namespace.as_str() == "delfi:gtfs_trip_id")
+        .map(|key| (&*key.identifier, key.valid_from, key.valid_to))
+        .collect();
+    assert_eq!(
+        keys,
+        [("week1", day(0), day(13)), ("week2", day(14), day(27))]
+    );
+}
+
+#[test]
+fn thru_r003_a_trip_paired_every_day_is_cut_in_place() {
+    let mut line = line();
+    let service = line.base.t.services.intern(days(0..28));
+    line.base.t.trips[line.outward].service = service;
+    let feed = foreign_feed(&[("f1", "r", "s1", "Dresden")], &outbound("f1", "11:30"));
+    let (t, _, _) = applied(&line.base.t, &feed);
+    assert_eq!(t.trips.len(), line.base.t.trips.len() + 1);
+    assert_eq!(t.trips[line.outward].calls.len(), 3);
+}
+
+#[test]
+fn thru_r004_r005_the_national_part_ends_and_the_foreign_part_starts_at_the_join() {
+    let line = line();
+    let stop_times = format!("{}{}", outbound("f1", "11:30"), inbound("f2"));
+    let feed = foreign_feed(
+        &[
+            ("f1", "r", "s1", "Dresden Postplatz"),
+            ("f2", "r", "s1", "Altenberg"),
+        ],
+        &stop_times,
+    );
+    let (t, summary, _) = applied(&line.base.t, &feed);
+    assert_eq!(summary.paired_trips, 2);
+    assert_eq!(summary.added_trips, 2);
+    let outward_id = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    let outward = trip(&t, outward_id.as_str());
+    assert_eq!(
+        names(&t, outward),
+        ["Teplice,Hlavní nádraží", "Dubí,kostel", "Altenberg,Bahnhof"]
+    );
+    let foreign = trip(&t, ids::trip("001398-360", &outward_id).as_str());
+    assert_eq!(
+        names(&t, foreign),
+        [
+            "Altenberg,Bahnhof",
+            "Dippoldiswalde Busbahnhof",
+            "Dresden Hauptbahnhof",
+            "Dresden Postplatz"
+        ]
+    );
+    // The join call is the national one.
+    assert_eq!(foreign.calls[0].place, line.places[2]);
+    assert_eq!(
+        foreign.calls[0].boarding_point,
+        outward.calls[2].boarding_point
+    );
+    assert_eq!(running(&t, foreign), days(0..28));
+    assert_eq!(
+        t.strings.get_opt(foreign.headsign),
+        Some("Dresden Postplatz")
+    );
+    let route = &t.routes[foreign.route];
+    assert_eq!(route.short_name.as_deref(), Some("360"));
+    assert_eq!(route.id, ids::route("001398", "360"));
+    assert_eq!(route.agency, t.routes[outward.route].agency);
+    assert_eq!(
+        (route.color.as_deref(), route.text_color.as_deref()),
+        (Some("00695c"), Some("ffffff"))
+    );
+    // A stop name is one place, at the centre of the feed's stops of that name.
+    let hbf = &t.places[foreign.calls[2].place];
+    assert_eq!(hbf.id, ids::place("001398-360", "Dresden Hauptbahnhof"));
+    assert_eq!(hbf.country.as_deref(), Some("DE"));
+    let position = hbf.position.unwrap();
+    assert!((position.coord.lat - 51.041).abs() < 1e-9);
+    let homeward_id = ids::part(&line.base.t.trips[line.homeward].id, &days(0..28));
+    let homeward = trip(&t, homeward_id.as_str());
+    assert_eq!(
+        names(&t, homeward),
+        ["Altenberg,Bahnhof", "Dubí,kostel", "Teplice,Hlavní nádraží"]
+    );
+    let inbound = trip(&t, ids::trip("001398-360", &homeward_id).as_str());
+    assert_eq!(inbound.calls[1].place, foreign.calls[2].place);
+    assert_eq!(inbound.calls.last().unwrap().place, line.places[2]);
+}
+
+#[test]
+fn thru_r006_the_parts_are_linked_in_seat_in_running_order() {
+    let line = line();
+    let stop_times = format!("{}{}", outbound("f1", "11:30"), inbound("f2"));
+    let feed = foreign_feed(
+        &[("f1", "r", "s1", "Dresden"), ("f2", "r", "s1", "Altenberg")],
+        &stop_times,
+    );
+    let (t, _, _) = applied(&line.base.t, &feed);
+    let id_of = |trip: Option<TripId>| t.trips[trip.unwrap()].id.as_str().to_owned();
+    let links: Vec<(String, String)> = t
+        .transfers
+        .iter()
+        .filter(|transfer: &&Transfer| transfer.kind == TransferKind::InSeat)
+        .map(|transfer| (id_of(transfer.from_trip), id_of(transfer.to_trip)))
+        .collect();
+    let outward = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    let homeward = ids::part(&line.base.t.trips[line.homeward].id, &days(0..28));
+    assert_eq!(
+        links,
+        [
+            (
+                outward.as_str().to_owned(),
+                ids::trip("001398-360", &outward).as_str().to_owned()
+            ),
+            (
+                ids::trip("001398-360", &homeward).as_str().to_owned(),
+                homeward.as_str().to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn thru_r008_each_added_leg_is_keyed_by_its_feed_trip() {
+    let line = line();
+    let feed = foreign_feed(
+        &[
+            ("f1", "r", "s1", "Dippoldiswalde"),
+            ("f2", "r", "s1", "Dresden"),
+        ],
+        &split_at_dippoldiswalde("11:00"),
+    );
+    let (t, summary, _) = applied_with(&line.base.t, &feed, Some("delfi"));
+    assert_eq!(summary.keys_added, 2);
+    let part = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    let joining = ids::trip("001398-360", &part);
+    let keyed: Vec<(String, String, Date, Date)> = t
+        .keys
+        .iter()
+        .filter(|key| key.namespace.as_str() == "delfi:gtfs_trip_id")
+        .map(|key| {
+            let Entity::Trip(trip) = key.entity else {
+                panic!("a trip key names a trip")
+            };
+            (
+                key.identifier.to_string(),
+                t.trips[trip].id.to_string(),
+                key.valid_from,
+                key.valid_to,
+            )
+        })
+        .collect();
+    assert_eq!(
+        keyed,
+        [
+            ("f1".to_owned(), joining.to_string(), day(0), day(27)),
+            (
+                "f2".to_owned(),
+                ids::leg(&joining, 1).to_string(),
+                day(0),
+                day(27)
+            ),
+        ]
+    );
+    // Without a namespace the legs stay unkeyed.
+    let (t, summary, _) = applied(&line.base.t, &feed);
+    assert_eq!(summary.keys_added, 0);
+    assert!(
+        !t.keys
+            .iter()
+            .any(|key| key.namespace.as_str().starts_with("delfi:"))
+    );
+}

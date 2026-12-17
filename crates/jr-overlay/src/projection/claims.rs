@@ -98,6 +98,9 @@ pub fn resolve(
 ) -> Resolved {
     let mut bindings_by_target: HashMap<u32, Vec<usize>> = HashMap::new();
     for (index, binding) in matches.bindings.iter().enumerate() {
+        if witness(prepared, binding.source) {
+            continue;
+        }
         bindings_by_target
             .entry(binding.candidate.base_trip)
             .or_default()
@@ -275,6 +278,13 @@ pub fn resolve(
         .iter()
         .map(|s| vec![DateSet::EMPTY; s.trips.len()])
         .collect();
+    // OVL-R137: a binding of a source without national lines represents its trip outright.
+    for binding in &matches.bindings {
+        if witness(prepared, binding.source) {
+            let slot = &mut represented[binding.source as usize][binding.trip as usize];
+            *slot = *slot | binding.dates;
+        }
+    }
     for (target, claims) in &trips {
         for &b in &bindings_by_target[target] {
             let binding = &matches.bindings[b];
@@ -295,6 +305,14 @@ pub fn resolve(
         }
     }
     Resolved { trips, represented }
+}
+
+/// OVL-R137: whether a source's bindings only witness their base trip.
+pub fn witness(prepared: &Prepared<'_>, source: u32) -> bool {
+    !prepared.sources[source as usize]
+        .profile
+        .authority
+        .national_lines
 }
 
 fn source_list(prepared: &Prepared<'_>, sources: &[u32]) -> String {

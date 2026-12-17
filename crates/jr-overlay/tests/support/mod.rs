@@ -1,6 +1,8 @@
 //! Small base timetables and source feeds for the preparation tests.
 #![allow(dead_code)]
 
+pub mod through_runs;
+
 use jr_formats::geodata::registry::OverlayPlace;
 use jr_formats::geodata::{stop_overrides, synonyms};
 use jr_formats::gtfs::{self, Feed, Options};

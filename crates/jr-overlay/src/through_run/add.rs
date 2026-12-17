@@ -1,11 +1,13 @@
 //! THRU-R003–R007: the edits for paired national trips.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 use jr_model::identity::through_run;
 use jr_model::timetable::{
-    Boarding, BoardingPoint, BoardingPointKind, Call, CoordSource, LocationRef, Place, PlaceKind,
-    Position, Route, TimetableKind, Transfer, TransferKind, Trip, Tristate,
+    BindingMethod, Boarding, BoardingPoint, BoardingPointKind, Call, CoordSource, Entity,
+    LocationRef, Namespace, Place, PlaceKind, Position, Route, SourceKey, TimetableKind, Transfer,
+    TransferKind, Trip, Tristate,
 };
 use jr_model::{
     BoardingPointId, Coord, DateSet, Diagnostic, Diagnostics, Edit, EditBuilder, OptTime, PlaceId,
@@ -14,7 +16,8 @@ use jr_model::{
 
 use super::pair::Part;
 use super::select::{Chain, Leg, Legs, National};
-use super::{R003, R004, R005, R006, R007, Run, Side, Summary, dates_text};
+use super::{R003, R004, R005, R006, R007, R008, Run, Side, Summary, dates_text};
+use crate::gtfs_codes::boarding;
 
 /// What the pairing decided for one run.
 pub(super) struct Paired<'a, 'f> {
@@ -24,15 +27,10 @@ pub(super) struct Paired<'a, 'f> {
     pub legs: &'a Legs<'f>,
     pub chains: &'a [Chain],
     pub parts: &'a [Vec<Part>],
-}
-
-fn boarding(value: Option<i32>) -> Boarding {
-    match value {
-        Some(1) => Boarding::None,
-        Some(2) => Boarding::PhoneAgency,
-        Some(3) => Boarding::AskDriver,
-        _ => Boarding::Regular,
-    }
+    /// R008.
+    pub key_namespace: Option<&'a str>,
+    /// R005: the added route's background and text colour.
+    pub colours: &'a [Box<str>; 2],
 }
 
 type Stops<'f> = HashMap<&'f str, (PlaceId, BoardingPointId)>;
@@ -134,8 +132,8 @@ fn add_route(paired: &Paired<'_, '_>, builder: &mut EditBuilder<'_>) -> RouteId 
             long_name: None,
             description: None,
             url: None,
-            color: None,
-            text_color: None,
+            color: Some(paired.colours[0].clone()),
+            text_color: Some(paired.colours[1].clone()),
             sort_order: None,
             timetable_kind: TimetableKind::Regular,
         },
@@ -272,6 +270,10 @@ pub(super) fn add(
 ) {
     let stops = add_stops(paired, builder);
     let route = add_route(paired, builder);
+    // R008.
+    let namespace = paired
+        .key_namespace
+        .map(|prefix| Namespace(Cow::Owned(format!("{prefix}:gtfs_trip_id"))));
     let (t, run, legs) = (paired.t, paired.run, &paired.legs.legs);
     for (national, list) in paired.nationals.iter().zip(paired.parts) {
         if list.is_empty() {
@@ -321,7 +323,7 @@ pub(super) fn add(
                 };
                 let headsign = leg.headsign.map(|text| builder.string(text));
                 let rule = if from_join == 0 { R005 } else { R007 };
-                added.push(builder.add_trip(
+                let handle = builder.add_trip(
                     rule,
                     Trip {
                         id,
@@ -337,8 +339,28 @@ pub(super) fn add(
                         shape: None,
                         calls: leg_calls(leg, &stops, at_join),
                     },
-                ));
+                );
+                added.push(handle);
                 summary.added_trips += 1;
+                // R008.
+                if let Some(namespace) = &namespace {
+                    for &(trip_id, dates) in &leg.trips {
+                        for (from, to) in (dates & part.dates).runs() {
+                            builder.push(
+                                R008,
+                                Edit::AddKey(SourceKey {
+                                    namespace: namespace.clone(),
+                                    identifier: trip_id.into(),
+                                    entity: Entity::Trip(handle),
+                                    valid_from: t.horizon.date_at(from),
+                                    valid_to: t.horizon.date_at(to),
+                                    binding: BindingMethod::SourceNative,
+                                }),
+                            );
+                            summary.keys_added += 1;
+                        }
+                    }
+                }
             }
             // R006: in seat at the join.
             let joining = match chain.side {

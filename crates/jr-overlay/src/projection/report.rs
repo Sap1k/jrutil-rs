@@ -180,7 +180,7 @@ fn source_trip_additions(context: &Context<'_, '_>) -> ReportTable {
                 context.authority.derived_routes[d as usize].id.to_string()
             }
         };
-        for (from, to) in keys::runs(addition.dates) {
+        for (from, to) in addition.dates.runs() {
             rows.push(vec![
                 trip_subject(source, &source.trips[addition.trip as usize]),
                 output.id.clone(),

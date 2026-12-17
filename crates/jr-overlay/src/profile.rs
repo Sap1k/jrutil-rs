@@ -13,13 +13,14 @@ pub use source::{
     CrosswalkHook, Hooks, IntegratedSystemScope, PatternEdit, PostKeyHook, RevisionHook,
     RoutePolicy, SourceProfile, StopGroupHook, StopPolicy, TripPolicy, ZonesHook,
 };
-pub use vocabulary::{Capability, RouteTier, TripTier};
+pub use vocabulary::{Capability, KeyKind, RouteTier, TripTier};
 
 /// The rules of the profiles.
 pub const RULES: &[jr_model::Rule] = &[source::OVL_R136];
 
 const PID: &str = include_str!("../../../policy/overlay/pid.toml");
 const IDS_JMK: &str = include_str!("../../../policy/overlay/ids-jmk.toml");
+const DELFI: &str = include_str!("../../../policy/overlay/delfi.toml");
 const ROAD_BASE: &str = include_str!("../../../policy/overlay/road-base.toml");
 
 /// What the reader must keep of a feed beyond the standard columns.
@@ -74,11 +75,12 @@ pub(crate) const STOP_COLUMNS: [&str; 10] = [
 ];
 
 impl SourceProfile {
-    /// A profile shipped with the compiler, by name (`pid`, `ids-jmk`).
+    /// A profile shipped with the compiler, by name (`pid`, `ids-jmk`, `delfi`).
     pub fn builtin(name: &str) -> Option<Result<SourceProfile, ProfileError>> {
         let text = match name {
             "pid" => PID,
             "ids-jmk" => IDS_JMK,
+            "delfi" => DELFI,
             _ => return None,
         };
         Some(SourceProfile::parse(text))

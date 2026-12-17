@@ -1,4 +1,4 @@
-//! Through runs (`docs/rules/through-runs.md`, THRU-R001–R007).
+//! Through runs (`docs/rules/through-runs.md`, THRU-R001–R008).
 //!
 //! Some cross-border buses change their public line at a stop abroad: 001398 runs as 398 from
 //! Teplice to Altenberg and on as the VVO's 360 to Dresden. The national timetable lists the
@@ -6,9 +6,11 @@
 //! changes, takes the other part from the foreign feed (its stops, times and line number), and
 //! joins the two in seat, as consecutive parts of a train are joined (CZPTT-R082).
 //!
-//! The foreign feed's identifiers are regenerated with every release, so the reviewed runs file
-//! names its agency, line and join stop, and pairs are found by time. A day the foreign feed
-//! does not cover, or on which no foreign part pairs, keeps the national trip whole.
+//! The reviewed runs file names the foreign agency, line and join stop, as a person reads them
+//! in both timetables, and pairs are found by time: a foreign feed's trip IDs last a timetable
+//! release at best. A day the foreign feed does not cover, or on which no foreign part pairs,
+//! keeps the national trip whole. Each added leg is keyed by its feed trip's ID (THRU-R008), so
+//! the foreign feed's realtime finds it.
 
 mod add;
 mod pair;
@@ -73,7 +75,8 @@ pub const R004: Rule = Rule {
 
 /// Each paired national trip gets the foreign part's leg at the join as a trip of its own: the
 /// feed trip's calls up to (or from) the join, with the foreign times, on the paired days, under
-/// a route of the foreign line number run by the national trip's agency. Its join call is the
+/// a route of the foreign line number run by the national trip's agency, in the policy's
+/// colours (the foreign feed's own are not the national line's either). Its join call is the
 /// national trip's; its other stops are places by the foreign stop names, at the centre of the
 /// foreign stops of that name.
 pub const R005: Rule = Rule {
@@ -100,7 +103,17 @@ pub const R007: Rule = Rule {
     summary: "a foreign part may change between the feed's trips, with a timed transfer",
 };
 
-pub const RULES: &[Rule] = &[R001, R002, R003, R004, R005, R006, R007];
+/// With a key namespace in the input, each added leg resolves the foreign feed trip it came
+/// from: `<namespace>:gtfs_trip_id`, the feed's `trip_id`, per contiguous run of the leg's days
+/// (`source_native`), as the overlay keys the trips it adds (OVL-R112).
+///
+/// DELFI's realtime names its trips by `trip_id`; the 360 legs of 001398 are DELFI trips.
+pub const R008: Rule = Rule {
+    id: "THRU-R008",
+    summary: "added legs are keyed by their foreign feed trip ID",
+};
+
+pub const RULES: &[Rule] = &[R001, R002, R003, R004, R005, R006, R007, R008];
 
 #[derive(Debug)]
 pub struct ThroughRunInput<'a> {
@@ -111,6 +124,8 @@ pub struct ThroughRunInput<'a> {
     pub policy: &'a Policy,
     /// The national timetable's own country: a place with no country or this one is at home.
     pub domestic_country: &'a str,
+    /// R008: the foreign feed's key namespace prefix (`delfi`); none keys nothing.
+    pub key_namespace: Option<&'a str>,
 }
 
 #[derive(Debug)]
@@ -132,6 +147,8 @@ pub struct Summary {
     pub added_trips: usize,
     /// Timed changes between added legs.
     pub changes: usize,
+    /// R008: keys added.
+    pub keys_added: usize,
     pub unpaired_trips: usize,
     pub ambiguous_trips: usize,
     pub beyond_feed_trips: usize,
@@ -284,6 +301,8 @@ fn one_run(
             legs: &legs,
             chains: &chains,
             parts: &pairing.parts,
+            key_namespace: input.key_namespace,
+            colours: &input.policy.foreign_route_colours,
         },
         builder,
         summary,

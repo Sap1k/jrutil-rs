@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn namespace_encodings_follow_the_contract_examples() {
         let contract = crate::contract::contract();
-        assert_eq!(contract.namespaces.len(), 15);
+        assert_eq!(contract.namespaces.len(), 16);
         // The contract's own examples are valid.
         for (name, valid) in [
             ("cis:line", "582492"),
@@ -302,6 +302,7 @@ mod tests {
             ("sr70", "53414"),
             ("sr70:track", "53414:102"),
             ("czptt:pa", "Pa:0054:KT----18872A:00:2026"),
+            ("delfi:gtfs_trip_id", "3495159371"),
         ] {
             assert!(identifier_matches(name, valid), "{name} {valid}");
         }

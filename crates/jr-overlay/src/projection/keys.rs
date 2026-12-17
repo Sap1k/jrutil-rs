@@ -10,7 +10,7 @@ use jr_model::{Date, DateSet, EditBuilder, Rule};
 use super::batch::Context;
 use super::stops::{OutPlace, OutStop};
 use super::summary::Summary;
-use crate::profile::RouteTier;
+use crate::profile::{KeyKind, RouteTier};
 
 /// A source trip's ID resolves to each output trip it ended on, per contiguous run of the dates
 /// it is represented there: a part bound to it (`companion_assertion` or `structural_match` by
@@ -60,19 +60,18 @@ pub const OVL_R131: Rule = Rule {
     summary: "a crosswalked trip ID keys every trip of its line/course",
 };
 
-pub const RULES: &[Rule] = &[OVL_R112, OVL_R113, OVL_R114, OVL_R115, OVL_R116, OVL_R131];
+/// A source publishes only the kinds of key its profile's `published_keys` lists (every kind
+/// when absent): trip keys (R112, R113, R131), route and stop keys (R114), call keys (R116).
+///
+/// DELFI's realtime names a trip and nothing else, so its routes, stops and calls stay unkeyed.
+pub const OVL_R138: Rule = Rule {
+    id: "OVL-R138",
+    summary: "a source publishes only the kinds of key its profile lists",
+};
 
-/// Contiguous runs of a date set, as day offsets.
-pub fn runs(dates: DateSet) -> Vec<(usize, usize)> {
-    let mut runs: Vec<(usize, usize)> = Vec::new();
-    for day in dates.iter() {
-        match runs.last_mut() {
-            Some((_, last)) if *last + 1 == day => *last = day,
-            _ => runs.push((day, day)),
-        }
-    }
-    runs
-}
+pub const RULES: &[Rule] = &[
+    OVL_R112, OVL_R113, OVL_R114, OVL_R115, OVL_R116, OVL_R131, OVL_R138,
+];
 
 /// One row of F#'s `source_to_output_trips` (and of the `source_trips` review table).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -97,8 +96,14 @@ pub fn mappings(context: &Context<'_, '_>) -> Vec<Mapping> {
             RouteTier::CompanionAssertion => BindingMethod::CompanionAssertion,
             RouteTier::StructuralTripEvidence => BindingMethod::StructuralMatch,
         };
-        for (output, dates) in context.slices_for(index, &context.selections[index]) {
-            for (from, to) in runs(dates) {
+        // R137: a witnessing binding names the base trip's outputs on its dates.
+        let slices = if super::claims::witness(context.prepared, binding.source) {
+            context.base_slices(index)
+        } else {
+            context.slices_for(index, &context.selections[index])
+        };
+        for (output, dates) in slices {
+            for (from, to) in dates.runs() {
                 let row = Mapping {
                     source: binding.source,
                     trip: binding.trip,
@@ -126,7 +131,7 @@ pub fn mappings(context: &Context<'_, '_>) -> Vec<Mapping> {
     }
     for (index, addition) in context.additions.iter().enumerate() {
         for &(source, trip) in &addition.members {
-            for (from, to) in runs(addition.dates) {
+            for (from, to) in addition.dates.runs() {
                 rows.push(Mapping {
                     source,
                     trip,
@@ -164,9 +169,15 @@ pub fn build(context: &Context<'_, '_>, b: &mut EditBuilder<'_>, summary: &mut S
             keys.push(key);
         }
     };
+    let publishes = |source: u32, kind: KeyKind| -> bool {
+        prepared.sources[source as usize].profile.publishes(kind)
+    };
     let rows = mappings(context);
     // R112, R113.
-    for row in &rows {
+    for row in rows
+        .iter()
+        .filter(|row| publishes(row.source, KeyKind::Trip))
+    {
         let source = &prepared.sources[row.source as usize];
         let trip = &source.trips[row.trip as usize];
         let ns = &source.profile.key_namespace;
@@ -204,7 +215,10 @@ pub fn build(context: &Context<'_, '_>, b: &mut EditBuilder<'_>, summary: &mut S
     }
     // R131: each crosswalk row's trip ID × the runs of every source trip of its line/course.
     let mut family: HashMap<(u32, &str, &str), Vec<&Mapping>> = HashMap::new();
-    for row in &rows {
+    for row in rows
+        .iter()
+        .filter(|row| publishes(row.source, KeyKind::Trip))
+    {
         let source = &prepared.sources[row.source as usize];
         if let Some(crosswalk) = source.trips[row.trip as usize].operational {
             let entry = &source.crosswalk[crosswalk as usize];
@@ -238,7 +252,10 @@ pub fn build(context: &Context<'_, '_>, b: &mut EditBuilder<'_>, summary: &mut S
         }
     }
     // R114: routes.
-    for row in &rows {
+    for row in rows
+        .iter()
+        .filter(|row| publishes(row.source, KeyKind::Route))
+    {
         let source = &prepared.sources[row.source as usize];
         let trip = &source.trips[row.trip as usize];
         let feed_route =
@@ -268,6 +285,9 @@ pub fn build(context: &Context<'_, '_>, b: &mut EditBuilder<'_>, summary: &mut S
         .flat_map(|o| o.points.iter().flatten().copied())
         .collect();
     for (source_index, source) in prepared.sources.iter().enumerate() {
+        if !publishes(source_index as u32, KeyKind::Stop) {
+            continue;
+        }
         for (stop, row) in source.feed.stops.iter().enumerate() {
             if !context.stops.accepted[source_index][stop] {
                 continue;
@@ -303,7 +323,10 @@ pub fn build(context: &Context<'_, '_>, b: &mut EditBuilder<'_>, summary: &mut S
     }
     // R116.
     let mut call_seen: HashSet<(u32, u32, usize, usize, u32)> = HashSet::new();
-    for row in &rows {
+    for row in rows
+        .iter()
+        .filter(|row| publishes(row.source, KeyKind::Call))
+    {
         let source = &prepared.sources[row.source as usize];
         let trip = &source.trips[row.trip as usize];
         let calls = source.trip_calls(trip);

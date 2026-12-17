@@ -13,7 +13,8 @@ use super::source::{MatchMethod, PlaceRef, PreparedSource, StopGroup, StopMatch}
 
 /// A reviewed override names a group's base place: by its stable name key
 /// (`jdf-stop-place-name`, exactly one base place) or by its ID (`jdf-stop-place`). Rows whose
-/// validity overlaps the horizon at all apply. One distinct target places the group (no
+/// validity overlaps the horizon at all apply; a row that does not is diagnosed, so a review
+/// dated to a past timetable year does not lapse unseen. One distinct target places the group (no
 /// distance check); a target that does not resolve, several targets or an unsupported namespace
 /// leave the group unplaced (B11 fixed: no fall-through to automatic matching).
 ///
@@ -68,6 +69,20 @@ pub fn match_groups(
     let known: BTreeSet<&str> = source.groups.iter().map(|g| &*g.local_id).collect();
     let mut reported = BTreeSet::new();
     for row in &source.overrides {
+        if !in_force(row, horizon) {
+            diagnostics.push(
+                Diagnostic::new(
+                    "stop_override_out_of_horizon",
+                    Severity::Warning,
+                    format!("{source_id}:{}", row.source_id),
+                    format!(
+                        "Line {}: the row's validity misses the build's dates",
+                        row.line
+                    ),
+                )
+                .rule(OVL_R040),
+            );
+        }
         if !known.contains(&*row.source_id) && reported.insert(&*row.source_id) {
             diagnostics.push(
                 Diagnostic::new(
@@ -204,7 +219,14 @@ fn automatic(
     found: &mut Vec<Diagnostic>,
 ) -> Option<StopMatch> {
     let maximum = profile.stops.maximum_distance_metres;
-    // R042.
+    // R042, through R139's folded names when the profile asks.
+    let rank = |left: &str, right: &str| {
+        if profile.stops.fold_diacritics {
+            names.rank_folded(left, right)
+        } else {
+            names.rank(left, right)
+        }
+    };
     let mut ranked: Vec<(PlaceId, u32, f64)> = Vec::new();
     for place in base.places_near(&group.points, maximum) {
         let Some(distance) = point_set_distance(&group.points, &place.points) else {
@@ -213,7 +235,7 @@ fn automatic(
         if distance > maximum {
             continue;
         }
-        if let Some(rank) = names.rank(&group.name, &place.name) {
+        if let Some(rank) = rank(&group.name, &place.name) {
             ranked.push((place.place, rank, distance));
         }
     }

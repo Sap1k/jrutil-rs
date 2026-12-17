@@ -10,7 +10,7 @@ use regex::Regex;
 use serde::Deserialize;
 
 use super::ProfileError;
-use super::vocabulary::{Capability, RouteTier, TripTier};
+use super::vocabulary::{Capability, KeyKind, RouteTier, TripTier};
 
 /// A profile lists its route tiers and its trip tiers strongest first, in the canonical order
 /// of [`RouteTier`] and [`TripTier`]; any other order is a profile error. The engine ranks by
@@ -30,6 +30,9 @@ pub struct SourceProfile {
     /// The published key namespace prefix of its identifiers (`pid` gives `pid:gtfs_trip_id`,
     /// OVL-R112–R114).
     pub key_namespace: Box<str>,
+    /// OVL-R138: the kinds of key its namespace publishes, every kind when absent.
+    #[serde(default = "all_key_kinds")]
+    pub published_keys: Vec<KeyKind>,
     /// OVL-R008: the largest distance in days between the source's and the base's snapshots
     /// (checked by the build, which knows both).
     pub maximum_snapshot_skew_days: u32,
@@ -56,6 +59,10 @@ pub struct RoutePolicy {
     pub excluded_modes: Vec<Mode>,
     /// OVL-R049, R050: the route tiers this source may use, strongest first (OVL-R136).
     pub tiers: Vec<RouteTier>,
+    /// OVL-R140: background and text colour, six lower-case hex digits each, of a route the
+    /// source adds without colours of its own.
+    #[serde(default)]
+    pub default_colours: Option<[Box<str>; 2]>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -69,6 +76,9 @@ pub struct StopPolicy {
     pub split_flat_groups_by_name: bool,
     /// OVL-R044, R045.
     pub context: ContextPolicy,
+    /// OVL-R139: R042 compares stop names with their diacritics folded.
+    #[serde(default)]
+    pub fold_diacritics: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -123,6 +133,10 @@ pub struct AuthorityPolicy {
     /// OVL-R047, R057, R059: modes in which the source may add trips, routes and stop places
     /// of its own.
     pub source_native_modes: Vec<Mode>,
+    /// OVL-R137: whether the source may own the trip set of a national line. Off, its trips
+    /// stand only for its own routes and a matched base trip stays as the base has it.
+    #[serde(default = "yes")]
+    pub national_lines: bool,
     /// OVL-R062: integrated systems whose lines run, inside the feed window, only what the
     /// source runs.
     #[serde(default)]
@@ -271,13 +285,41 @@ impl SourceProfile {
                     .to_owned(),
             );
         }
+        if let Some(colours) = &self.routes.default_colours
+            && !colours.iter().all(|colour| is_colour(colour))
+        {
+            problems.push(
+                "routes.default_colours must be two colours of six lower-case hex digits (OVL-R140)"
+                    .to_owned(),
+            );
+        }
         if self.routes.tiers.is_empty() || !strictly_increasing(&self.routes.tiers) {
             problems.push(
                 "routes.tiers must be non-empty, distinct and listed strongest first (OVL-R136)"
                     .to_owned(),
             );
         }
+        if !strictly_increasing(&self.published_keys) {
+            problems.push(
+                "published_keys must be distinct and in the order trip, route, stop, call"
+                    .to_owned(),
+            );
+        }
         let authority = &self.authority;
+        if !authority.national_lines {
+            // OVL-R137: such a source states nothing of a national trip or line.
+            if !self.capabilities.is_empty() {
+                problems.push(
+                    "authority.national_lines = false allows no capabilities (OVL-R137)".to_owned(),
+                );
+            }
+            if self.hooks.cis_line_claim.is_some() || !authority.integrated_systems.is_empty() {
+                problems.push(
+                    "authority.national_lines = false allows no line claim and no integrated systems (OVL-R137)"
+                        .to_owned(),
+                );
+            }
+        }
         for mode in &authority.source_native_modes {
             if !authority.modes.contains(mode) {
                 problems.push(format!(
@@ -352,6 +394,11 @@ impl SourceProfile {
         }
     }
 
+    /// OVL-R138: whether its namespace publishes keys of `kind`.
+    pub fn publishes(&self, kind: KeyKind) -> bool {
+        self.published_keys.contains(&kind)
+    }
+
     /// Whether a binding of `tier` may state `capability` (OVL-R077).
     pub fn grants(&self, capability: Capability, tier: TripTier) -> bool {
         self.capabilities
@@ -360,7 +407,23 @@ impl SourceProfile {
     }
 }
 
+fn all_key_kinds() -> Vec<KeyKind> {
+    KeyKind::ALL.to_vec()
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// R136: distinct and in canonical order.
 fn strictly_increasing<T: Ord>(values: &[T]) -> bool {
     values.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+/// A GTFS colour as published: six lower-case hex digits.
+fn is_colour(colour: &str) -> bool {
+    colour.len() == 6
+        && colour
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }

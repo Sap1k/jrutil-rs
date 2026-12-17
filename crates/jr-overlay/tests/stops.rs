@@ -276,6 +276,16 @@ U1000S1,Letňany,50.0,14.0,1,\nU1000Z1,Letňany,50.0001,14.0,0,U1000S1\n";
     let (_, _, status, codes) = single(&base.t, &profile, stops, rows);
     assert_eq!(status, "quarantined");
     assert!(codes.contains(&"stop_override_target_missing".to_owned()));
+    // A row dated before the build's dates does not apply, and says so.
+    let mut lapsed = override_row("U1000S1", "jdf-stop-place-name", "Praha,Letňany");
+    lapsed.valid_from = None;
+    lapsed.valid_to = Some(day(0).yesterday().unwrap());
+    let (target, method, _, codes) = single(&base.t, &profile, stops, vec![lapsed]);
+    assert_eq!(
+        (target.as_str(), method.as_str()),
+        ("jdf:stop:2", "name_geo_unique")
+    );
+    assert!(codes.contains(&"stop_override_out_of_horizon".to_owned()));
     // By ID.
     let rows = vec![override_row("U1000S1", "jdf-stop-place", "jdf:stop:2")];
     let (target, method, _, _) = single(&base.t, &profile, stops, rows);

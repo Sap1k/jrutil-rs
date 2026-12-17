@@ -39,18 +39,22 @@ const POLICIES: &[(&str, &str)] = &[
     ),
     ("jdf_fix.toml", include_str!("../../../policy/jdf_fix.toml")),
     (
-        "overlay/through-runs.toml",
-        include_str!("../../../policy/overlay/through-runs.toml"),
-    ),
-    (
         "jdf_merge.toml",
         include_str!("../../../policy/jdf_merge.toml"),
+    ),
+    (
+        "names/latin_letters.toml",
+        include_str!("../../../data/names/latin_letters.toml"),
     ),
     (
         "names/road_names.toml",
         include_str!("../../../data/names/road_names.toml"),
     ),
     ("names/stop_synonyms.txt", STOP_SYNONYMS),
+    (
+        "overlay/through-runs.toml",
+        include_str!("../../../policy/overlay/through-runs.toml"),
+    ),
     (
         "precedence.toml",
         include_str!("../../../policy/precedence.toml"),
@@ -119,6 +123,7 @@ pub enum BuildError {
 /// What the rail package is built with.
 const CZPTT_POLICIES: &[&str] = &[
     "czptt.toml",
+    "names/latin_letters.toml",
     "precedence.toml",
     "publish.toml",
     "rail_coordinates.toml",
@@ -552,9 +557,9 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
         }
     }
 
-    // THRU-R001–R007: after the operator split, so a part stays on its operator's route; before
-    // the presentation, which styles the foreign line's route too, and before the filtered
-    // feed's copy, so both packages carry the parts.
+    // THRU-R001–R008: after the operator split, so a part stays on its operator's route, and
+    // before the filtered feed's copy, so both packages carry the parts. The presentation rules
+    // match routes by licence, which the foreign line's route has none of.
     let mut through_run_inputs = Vec::new();
     let mut through_run_summary = None;
     if let Some(through) = &spec.through_runs {
@@ -639,13 +644,14 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
         payload_sha256: inputs_digest.clone(),
         payload_kind: Some("snapshot".to_owned()),
     }];
-    for (source_id, digest) in overlay_sources.iter().chain(&through_run_inputs) {
+    let overlay_inputs = overlay_sources
+        .iter()
+        .map(|(source_id, digest)| (source_id, digest, "zip"));
+    let through_run_inputs = through_run_inputs
+        .iter()
+        .map(|(source_id, digest, kind)| (source_id, digest, *kind));
+    for (source_id, digest, kind) in overlay_inputs.chain(through_run_inputs) {
         build_inputs.push((source_id, digest));
-        let kind = if source_id.ends_with(".toml") {
-            "file"
-        } else {
-            "zip"
-        };
         source_entries.push(SourceEntry {
             source_id: source_id.clone(),
             payload_sha256: digest.clone(),
@@ -972,15 +978,19 @@ fn regional_overlay(
     Ok((digests, section(&overlaid.summary)))
 }
 
+/// A build input as the manifest lists it: source ID, SHA-256, payload kind.
+type SourceInput = (String, String, &'static str);
+
 /// Through runs: the reviewed runs file and the foreign feed, the pass applied. Returns the
-/// two inputs' digests (`through-runs.toml`, `through-runs-feed`) and the summary.
+/// two inputs' IDs, digests and payload kinds (`through-runs.toml` a file, `through-runs-feed`
+/// a ZIP) and the summary.
 fn through_runs(
     timetable: &mut Timetable,
     spec: &ThroughRunsSpec,
     domestic_country: &str,
     precedence: &Precedence,
     diagnostics: &mut Diagnostics,
-) -> Result<(Vec<(String, String)>, serde_json::Value), BuildError> {
+) -> Result<(Vec<SourceInput>, serde_json::Value), BuildError> {
     use jr_overlay::through_run::{self, Policy, ThroughRunInput};
 
     let bytes = std::fs::read(&spec.runs).map_err(|source| load::LoadError::Read {
@@ -1003,14 +1013,15 @@ fn through_runs(
             feed: &feed,
             policy: &policy,
             domestic_country,
+            key_namespace: spec.key_namespace.as_deref(),
         },
         diagnostics,
     );
     pass(timetable, result.edits, precedence, diagnostics)?;
     Ok((
         vec![
-            ("through-runs.toml".to_owned(), runs_digest),
-            ("through-runs-feed".to_owned(), feed_digest),
+            ("through-runs.toml".to_owned(), runs_digest, "file"),
+            ("through-runs-feed".to_owned(), feed_digest, "zip"),
         ],
         section(&result.summary),
     ))

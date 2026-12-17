@@ -102,6 +102,18 @@ impl DateSet {
         self.words == [0; WORDS]
     }
 
+    /// The contiguous runs of days, as `(first, last)` day offsets in ascending order.
+    pub fn runs(&self) -> Vec<(usize, usize)> {
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for day in self.iter() {
+            match runs.last_mut() {
+                Some((_, last)) if *last + 1 == day => *last = day,
+                _ => runs.push((day, day)),
+            }
+        }
+        runs
+    }
+
     pub fn count(&self) -> usize {
         self.words
             .iter()
@@ -299,6 +311,15 @@ impl PartialEq for Services {
 mod tests {
     use super::*;
     use jiff::civil::date;
+
+    #[test]
+    fn runs_are_the_contiguous_stretches_of_days() {
+        assert_eq!(DateSet::EMPTY.runs(), []);
+        assert_eq!(
+            DateSet::from_indices([0, 1, 2, 5, 7, 8, 63, 64]).runs(),
+            [(0, 2), (5, 5), (7, 8), (63, 64)]
+        );
+    }
 
     #[test]
     fn full_covers_exactly_the_horizon() {

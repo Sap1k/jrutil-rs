@@ -462,8 +462,8 @@ pub mod overlay {
 
 /// Through runs (`docs/rules/through-runs.md`): a road trip whose foreign part runs under
 /// another line is published as two trips joined in seat, the foreign part from a foreign feed.
-/// The foreign feed's own identifiers change with every release, so nothing here is named
-/// after them: the foreign part is named after the national trip it continues, its stops after
+/// Nothing here is named after the foreign feed's identifiers, whose trip IDs do not outlive a
+/// release: the foreign part is named after the national trip it continues, its stops after
 /// their names.
 pub mod through_run {
     use sha2::{Digest, Sha256};

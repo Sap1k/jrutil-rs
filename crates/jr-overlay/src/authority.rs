@@ -89,8 +89,22 @@ pub const OVL_R064: Rule = Rule {
     summary: "candidates are projected on their line's authority dates",
 };
 
+/// A source whose profile sets `authority.national_lines = false` never owns a national line:
+/// its trips' identity is always their own source route (R057's last branch), so they run on
+/// derived routes and no national trip is retired for them. A binding of such a source's trip
+/// to a base trip claims nothing (R082–R085 skip it): the trip counts as represented on the
+/// binding's dates, the base trip stays as the base has it, and the source trip's key names it
+/// (R112). Such a profile grants no capability, asserts no line and silences no system.
+///
+/// DELFI's line numbers are its associations' own: its 398 is the national 398 only where a trip
+/// matches, and a whole line's dates must not follow a number.
+pub const OVL_R137: Rule = Rule {
+    id: "OVL-R137",
+    summary: "a source without national lines adds its own trips and leaves matched ones be",
+};
+
 pub const RULES: &[Rule] = &[
-    OVL_R057, OVL_R058, OVL_R059, OVL_R060, OVL_R061, OVL_R062, OVL_R063, OVL_R064,
+    OVL_R057, OVL_R058, OVL_R059, OVL_R060, OVL_R061, OVL_R062, OVL_R063, OVL_R064, OVL_R137,
 ];
 
 /// What a source owns the trip set of (R057).
@@ -215,14 +229,16 @@ fn identity(
     trip: &SourceTrip,
 ) -> Option<(AuthorityLine, Vec<RouteId>)> {
     let source = &prepared.sources[index as usize];
-    if let Some(line) = &trip.line_claim {
+    // R137.
+    let national = source.profile.authority.national_lines;
+    if national && let Some(line) = &trip.line_claim {
         return Some((
             AuthorityLine::National(line.clone()),
             prefer_regular(prepared, &trip.direct_routes),
         ));
     }
     let route = &source.routes[trip.route as usize];
-    if route.primary_tier == crate::profile::RouteTier::StructuralTripEvidence {
+    if national && route.primary_tier == crate::profile::RouteTier::StructuralTripEvidence {
         let routes = prefer_regular(prepared, &route.primary);
         if let [only] = routes.as_slice() {
             return prepared
