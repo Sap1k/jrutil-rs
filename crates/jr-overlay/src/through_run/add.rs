@@ -186,16 +186,8 @@ fn leg_calls(leg: &Leg<'_>, stops: &Stops<'_>, join: Option<(usize, &Call)>) -> 
                 boarding_point: point,
                 track: None,
                 route_stop: None,
-                arrival: if index == 0 {
-                    OptTime::NONE
-                } else {
-                    time(call.arrival)
-                },
-                departure: if index == last {
-                    OptTime::NONE
-                } else {
-                    time(call.departure)
-                },
+                arrival: time(call.arrival),
+                departure: time(call.departure),
                 sequence: index as i32 + 1,
                 stop_headsign: None,
                 line: None,

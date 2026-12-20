@@ -255,6 +255,27 @@ fn thru_r005_the_legs_join_call_boards_as_the_national_one() {
 }
 
 #[test]
+fn thru_r005_every_call_of_a_leg_keeps_both_times() {
+    let line = line();
+    let stop_times = format!("{}{}", outbound("f1", "11:30"), inbound("f2"));
+    let feed = foreign_feed(
+        &[("f1", "r", "s1", "Dresden"), ("f2", "r", "s1", "Altenberg")],
+        &stop_times,
+    );
+    let (t, _, _) = applied(&line.base.t, &feed);
+    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, &days(0..28));
+    for national in [line.outward, line.homeward] {
+        let leg = trip(&t, ids::trip("001398-360", &part(national)).as_str());
+        // GTFS needs both times at a trip's first and last calls (gtfsclean refuses the feed).
+        assert!(
+            leg.calls
+                .iter()
+                .all(|c| c.arrival.get().is_some() && c.departure.get().is_some())
+        );
+    }
+}
+
+#[test]
 fn thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_destination() {
     let mut line = line();
     let teplice = line.base.t.strings.intern("Teplice,Hlavní nádraží");

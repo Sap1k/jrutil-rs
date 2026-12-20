@@ -99,7 +99,8 @@ Inputs:
 
 - **What**: per part, a trip `jdf:through:<run>:trip:<hash of the part's ID>` on the part's days,
   with the foreign trip's calls from its first call to the join or from the join to its last,
-  its times as the feed states them, the headsign of THRU-R010, its wheelchair and bicycle
+  its times as the feed states them (each call both, a missing one the other's, as GTFS needs
+  at a trip's ends), the headsign of THRU-R010, its wheelchair and bicycle
   flags, and the national trip's direction. The join call is the national trip's join call
   (place, boarding point, pickup and drop-off), so both parts share it and the leg's join is
   open as the bus is: a rider may board the leg towards home at the join and leave the leg
