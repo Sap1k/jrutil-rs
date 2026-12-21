@@ -320,12 +320,13 @@ impl Checker<'_> {
     }
 }
 
-/// `overlay:` marks entities a regional overlay brought into the road feed.
+/// In the road feed `overlay:` marks what a regional overlay added, `delfi:` what DELFI did
+/// (`identity::native`).
 fn has_feed_prefix(feed: Feed, id: &PublicId) -> bool {
     let rest = |prefix: &str| {
         id.as_str()
             .strip_prefix(prefix)
             .is_some_and(|rest| rest.starts_with(':'))
     };
-    rest(feed.prefix()) || (feed == Feed::Jdf && rest("overlay"))
+    rest(feed.prefix()) || (feed == Feed::Jdf && (rest("overlay") || rest("delfi")))
 }

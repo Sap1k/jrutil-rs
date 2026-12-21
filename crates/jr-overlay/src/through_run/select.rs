@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use jr_formats::gtfs::{Feed, IdRef};
 use jr_model::timetable::{Call, Entity, Namespace, Tristate};
-use jr_model::{Coord, DateSet, RouteId, Timetable, TripId};
+use jr_model::{DateSet, RouteId, Timetable, TripId};
 
 use super::{Policy, Run, Side};
 use crate::gtfs_codes::tristate;
@@ -40,15 +40,17 @@ pub(super) struct Leg<'f> {
     pub wheelchair: Tristate,
     pub bikes: Tristate,
     pub calls: Vec<ForeignCall<'f>>,
+    /// Each call's stop in the feed, as the first of the trips has it: another stand does not
+    /// make another bus.
+    pub stops: Vec<usize>,
     /// Whether the leg ends (Before) or starts (After) at the join; `None` when it does not
     /// call there.
     pub join: Option<Side>,
 }
 
-/// The foreign legs of a run, with the stops' coordinates by name.
+/// The foreign legs of a run.
 pub(super) struct Legs<'f> {
     pub legs: Vec<Leg<'f>>,
-    pub positions: Vec<(&'f str, Coord)>,
     /// Feed trips starting or ending at the join.
     pub joining_trips: usize,
 }
@@ -136,7 +138,6 @@ pub(super) fn national_trips(t: &Timetable, run: &Run, domestic: &str) -> Vec<Na
 pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
     let mut found = Legs {
         legs: Vec::new(),
-        positions: Vec::new(),
         joining_trips: 0,
     };
     let agencies: Vec<Option<&str>> = feed
@@ -191,7 +192,7 @@ pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
             continue;
         }
         let mut calls = Vec::new();
-        let mut positions = Vec::new();
+        let mut stops = Vec::new();
         let mut joins = Vec::new();
         for row in feed.stop_times.trip_rows(index) {
             let row = feed.stop_times.get(row);
@@ -203,10 +204,7 @@ pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
             if is_join(stop) {
                 joins.push(calls.len());
             }
-            let record = &feed.stops[stop];
-            if let (Some(lat), Some(lon)) = (record.stop_lat, record.stop_lon) {
-                positions.push((name_of(stop), Coord::new(lon, lat)));
-            }
+            stops.push(stop);
             calls.push(ForeignCall {
                 name: name_of(stop),
                 arrival: row.arrival_time.or(row.departure_time),
@@ -228,7 +226,6 @@ pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
         if join.is_some() {
             found.joining_trips += 1;
         }
-        found.positions.extend(positions);
         match patterns.get(&calls) {
             Some(&leg) => {
                 let leg = &mut found.legs[leg];
@@ -243,6 +240,7 @@ pub(super) fn legs<'f>(t: &Timetable, feed: &'f Feed, run: &Run) -> Legs<'f> {
                     wheelchair: tristate(trip.wheelchair_accessible),
                     bikes: tristate(trip.bikes_allowed),
                     calls,
+                    stops,
                     join,
                 });
             }

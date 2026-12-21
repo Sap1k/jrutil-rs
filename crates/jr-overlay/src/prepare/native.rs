@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use jr_formats::geodata::registry::OverlayPlace;
 use jr_geo::towns::TownPositions;
-use jr_model::Rule;
-use jr_model::identity::overlay;
+use jr_model::identity::{native, overlay};
+use jr_model::{PlaceId, Rule, Timetable};
 
 use super::source::{MatchMethod, NativePlace, PlaceRef, PreparedSource, StopMatch};
 
@@ -58,6 +58,7 @@ pub fn pins(places: &[OverlayPlace]) -> Pins<'_> {
 /// R047 for one source.
 pub fn native_places(
     source: &mut PreparedSource<'_>,
+    base: &Timetable,
     pins: &Pins<'_>,
     towns: Option<&TownPositions>,
 ) {
@@ -68,6 +69,18 @@ pub fn native_places(
             Some((towns, settings, crate::town_comma::feed_names(&source.feed)))
         }
         _ => None,
+    };
+    // R145: stations the base already has from the same feed (a through run's).
+    let namespace = &source.profile.key_namespace;
+    let prefix = format!("{namespace}:");
+    let in_base: HashMap<&str, PlaceId> = if source.own_ids.is_some() {
+        base.places
+            .iter()
+            .filter(|(_, place)| place.id.as_str().starts_with(&prefix))
+            .map(|(id, place)| (place.id.as_str(), id))
+            .collect()
+    } else {
+        HashMap::new()
     };
     let native_modes = &source.profile.authority.source_native_modes;
     for trip_index in 0..source.trips.len() {
@@ -87,6 +100,22 @@ pub fn native_places(
             }
             let stop_group = &source.groups[group as usize];
             let key = stop_group.registry_key(&source_id);
+            let id = if source.own_ids.is_none() {
+                overlay::stop_place(&source_id, &key)
+            } else if stop_group.parent {
+                native::place(namespace, &stop_group.local_id)
+            } else {
+                native::place(namespace, &source.feed.stops[stop as usize].stop_id)
+            };
+            if let Some(&place) = in_base.get(id.as_str()) {
+                source.groups[group as usize].matched = Some(StopMatch {
+                    target: PlaceRef::Base(place),
+                    method: MatchMethod::SourceNative,
+                    distance: None,
+                    corrected: false,
+                });
+                continue;
+            }
             let pinned = pins.get(&(&*source_id, &*key)).map(|&id| Box::from(id));
             let position = stop_group.position.filter(|c| c.is_valid());
             let name = czech
@@ -98,7 +127,7 @@ pub fn native_places(
             let index = source.native_places.len() as u32;
             source.native_places.push(NativePlace {
                 group,
-                id: overlay::stop_place(&source_id, &key),
+                id,
                 pinned,
                 name,
             });

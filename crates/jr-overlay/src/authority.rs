@@ -433,11 +433,14 @@ fn derive(
     line: &AuthorityLine,
 ) -> TargetRoute {
     let feed_route = &source.feed.routes[source.routes[trip.route as usize].feed_index as usize];
-    let id = overlay::route(
-        source.source_id(),
-        &feed_route.route_id,
-        &line_text(source, line),
-    );
+    let id = match &source.own_ids {
+        Some(own) => own.routes[trip.route as usize].clone(),
+        None => overlay::route(
+            source.source_id(),
+            &feed_route.route_id,
+            &line_text(source, line),
+        ),
+    };
     let next = result.derived_routes.len() as u32;
     let slot = *index.entry(id.to_string()).or_insert_with(|| {
         result.derived_routes.push(DerivedRoute {

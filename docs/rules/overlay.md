@@ -2131,6 +2131,9 @@ publishes from it (serving §2).
 length depends on the GVD window (46 bytes for GVD 2026), so the same calendar hashes differently
 in another window and differently from `jr_model::DateSet::to_bytes` (fixed 48 bytes).
 
+A source with `native_ids` (DELFI, OVL-R145) names its trips, stop places, routes and agencies
+itself instead.
+
 | ID | Format | Hashed text | Kind |
 |---|---|---|---|
 | service | `overlay:service:` + `dateKey[0..16]` | packed dates | F# internal (encoding) |
@@ -2226,6 +2229,8 @@ IDS JMK keep their defaults:
 
 - it owns no national line (`authority.national_lines = false`, OVL-R137; default on);
 - it publishes trip keys only (`published_keys = ["trip"]`, OVL-R138; default every kind);
+- it names what it adds after its own stops, lines and trips (`native_ids`, OVL-R145; default
+  the hashed IDs of section 4);
 - it compares stop names with their diacritics folded (`stops.fold_diacritics`, OVL-R139;
   default as written);
 - it reads as the national timetable does: the cross-border bus colours on its routes, which
@@ -2740,3 +2745,28 @@ all of the first four items by construction.
 - **Pinned by**: `ovl_r144_an_added_agency_takes_the_bases_timezone`.
 - **Constants**: the zones (`CZECH_TIME`).
 - **Diagnostic**: `overlay_agency_timezone` (warning).
+
+#### OVL-R145 A source asking for it names what it adds after its own stops, lines and trips
+
+- **What**: with `native_ids` in the profile, what the source adds is named after its own
+  identifiers under its `key_namespace` (`identity::native`) instead of by hash (section 4):
+  - a stop place `delfi:stop:<DHID station>`, the first three parts of a DHID
+    (`de:09372:1457` of `de:09372:1457:2:1a_G`; DELFI's trailing `_G` marks are dropped). Any
+    other stop ID stands for itself. The stops of one DHID station are one stop group (R039)
+    under its first member's name, so its stands are one place. A place the base already has
+    under that ID, a through run's (THRU-R005), is used as it is;
+  - a route `delfi:route:<public number>`, a trip `delfi:trip:<public number>:<trip number>`
+    (`trip_short_name`), an agency `delfi:agency:<agency_id>`. A route without a number is named
+    by its `route_id`.
+
+  Where several trips of a route share a number, each takes its departure at the first stop
+  (`delfi:trip:U28:028004:1044`), which also stands for a missing number. Trips still alike and
+  further routes of one number are counted `~2`, `~3` in the order of the feed's IDs.
+- **Where**: `crates/jr-overlay/src/prepare/own_ids.rs`; grouping in `prepare/groups.rs`, places
+  in `prepare/native.rs`.
+- **Why**: DELFI numbers its trip IDs anew with every release but not its stops, lines and trips,
+  and a person can read those. Before, each stand was a stop place of its own.
+- **Pinned by**: `ovl_r145_*`, `the_native_scheme_names_*`.
+- **Constants**: serving contract 5.7 allows the `delfi:` prefix; `native_ids` (default off; on in `policy/overlay/delfi.toml`); needs
+  `authority.national_lines = false`.
+- **Diagnostic**: none.

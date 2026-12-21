@@ -1,9 +1,9 @@
 //! THRU-R003–R010: the edits for paired national trips.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
-use jr_model::identity::through_run;
+use jr_model::identity::{jdf, native, through_run};
 use jr_model::timetable::{
     BindingMethod, Boarding, BoardingPoint, BoardingPointKind, Call, CoordSource, Entity,
     LocationRef, Namespace, Place, PlaceKind, Position, Route, SourceKey, TimetableKind, Transfer,
@@ -14,104 +14,96 @@ use jr_model::{
     PublicId, RouteId, ServiceTime, Severity, Timetable, TripId,
 };
 
+use jr_formats::gtfs::{self, Feed};
 use jr_geo::towns::{FeedNames, TownPositions};
 
 use super::pair::Part;
 use super::runs::Policy;
 use super::select::{Chain, Leg, Legs, National};
 use super::{R003, R004, R005, R006, R007, R008, R009, R010, Run, Side, Summary, dates_text};
-use crate::gtfs_codes::boarding;
+use crate::gtfs_codes::{boarding, tristate};
 
 /// What the pairing decided for one run.
 pub(super) struct Paired<'a, 'f> {
     pub t: &'a Timetable,
     pub run: &'a Run,
+    pub feed: &'a Feed,
     pub nationals: &'a [National],
     pub legs: &'a Legs<'f>,
     pub chains: &'a [Chain],
     pub parts: &'a [Vec<Part>],
-    /// R008.
-    pub key_namespace: Option<&'a str>,
+    /// R005, R008.
+    pub key_namespace: &'a str,
     pub policy: &'a Policy,
     /// R009: the towns, and the feed's stop names.
     pub towns: Option<(&'a TownPositions, &'a FeedNames)>,
 }
 
-/// An added place of a foreign stop name.
+/// Where the added legs call at a stop of the foreign feed.
 struct Stop {
-    place: PlaceId,
     point: BoardingPointId,
-    /// The name as published (R009).
+    place: PlaceId,
+    /// Its station's name as published (R009).
     name: Box<str>,
 }
 
-type Stops<'f> = HashMap<&'f str, Stop>;
+/// By stop index of the foreign feed.
+type Stops = HashMap<usize, Stop>;
 
-/// R005: a place for every foreign stop name the added legs call at (but the join), at the
-/// centre of the feed's stops of that name, in name order.
-fn add_stops<'f>(paired: &Paired<'_, 'f>, builder: &mut EditBuilder<'_>) -> Stops<'f> {
-    let legs = &paired.legs.legs;
-    let mut centres: BTreeMap<&str, (f64, f64, usize)> = BTreeMap::new();
+/// The stations and boarding points added so far: runs may share them.
+#[derive(Default)]
+pub(super) struct Stations {
+    places: HashMap<PublicId, (PlaceId, Box<str>)>,
+    points: HashMap<PublicId, BoardingPointId>,
+}
+
+/// R005: the stops the added legs call at (but the join), in stop ID order: a place per station,
+/// and a boarding point per stand, or the station as a whole where the feed names no stand.
+fn add_stops(
+    paired: &Paired<'_, '_>,
+    stations: &mut Stations,
+    builder: &mut EditBuilder<'_>,
+) -> Stops {
+    let (feed, legs) = (paired.feed, &paired.legs.legs);
+    let mut called: BTreeSet<(&str, usize)> = BTreeSet::new();
     for part in paired.parts.iter().flatten() {
         let chain = &paired.chains[part.chain];
         for &leg in &chain.legs {
-            let calls = &legs[leg].calls;
+            let stops = &legs[leg].stops;
             let skip = (leg == chain.joining()).then(|| match chain.side {
-                Side::Before => calls.len() - 1,
+                Side::Before => stops.len() - 1,
                 Side::After => 0,
             });
-            for (index, call) in calls.iter().enumerate() {
+            for (index, &stop) in stops.iter().enumerate() {
                 if Some(index) != skip {
-                    centres.entry(call.name).or_insert((0.0, 0.0, 0));
+                    called.insert((&feed.stops[stop].stop_id, stop));
                 }
             }
         }
     }
-    for (name, coord) in &paired.legs.positions {
-        if let Some(centre) = centres.get_mut(name) {
-            centre.0 += coord.lon;
-            centre.1 += coord.lat;
-            centre.2 += 1;
-        }
-    }
-    let run = paired.run;
-    let mut stops = HashMap::new();
-    for (name, (lon, lat, count)) in centres {
-        let id = through_run::place(&run.id, name);
-        let point_id = through_run::unspecified_point(&id);
-        let centre = (count > 0).then(|| Coord::new(lon / count as f64, lat / count as f64));
-        let position = centre.map(|coord| Position::exact(coord, CoordSource::Overlay));
-        // R009.
-        let published: Box<str> = paired
-            .towns
-            .and_then(|(towns, feed)| {
-                towns.czech_name(name, centre, &paired.policy.town_comma, feed)
-            })
-            .map_or_else(|| name.into(), Into::into);
-        let rule = if &*published == name { R005 } else { R009 };
-        let place = builder.add_place(
-            rule,
-            Place {
+    let mut found = HashMap::new();
+    for (stop_id, stop) in called {
+        let place_id = native::place(paired.key_namespace, stop_id);
+        let (place, name) = stations
+            .places
+            .entry(place_id.clone())
+            .or_insert_with(|| add_station(paired, stop, place_id.clone(), builder))
+            .clone();
+        let row = &feed.stops[stop];
+        let point = match native::stand(paired.key_namespace, stop_id) {
+            Some(id) => BoardingPoint {
                 id,
-                kind: PlaceKind::StopPlace,
-                name: published.clone(),
+                place,
+                kind: BoardingPointKind::Post,
+                public_code: row.platform_code.clone().filter(|p| !p.trim().is_empty()),
                 source_code: None,
+                source_name: None,
                 description: None,
-                municipality: None,
-                district_name: None,
-                district_code: None,
-                nearby_place: None,
-                country: Some(run.foreign.country.as_str().into()),
-                position,
-                url: None,
-                timezone: None,
-                wheelchair_boarding: Tristate::Unknown,
+                position: coordinate(row).map(|c| Position::exact(c, CoordSource::Overlay)),
+                wheelchair_boarding: tristate(row.wheelchair_boarding),
             },
-        );
-        let point = builder.add_boarding_point(
-            R005,
-            BoardingPoint {
-                id: point_id,
+            None => BoardingPoint {
+                id: jdf::unspecified_point(&place_id),
                 place,
                 kind: BoardingPointKind::Unspecified,
                 public_code: None,
@@ -121,17 +113,64 @@ fn add_stops<'f>(paired: &Paired<'_, 'f>, builder: &mut EditBuilder<'_>) -> Stop
                 position: None,
                 wheelchair_boarding: Tristate::Unknown,
             },
-        );
-        stops.insert(
-            name,
-            Stop {
-                place,
-                point,
-                name: published,
-            },
-        );
+        };
+        let point = *stations
+            .points
+            .entry(point.id.clone())
+            .or_insert_with(|| builder.add_boarding_point(R005, point));
+        found.insert(stop, Stop { point, place, name });
     }
-    stops
+    found
+}
+
+fn coordinate(stop: &gtfs::Stop) -> Option<Coord> {
+    let (lat, lon) = stop.stop_lat.zip(stop.stop_lon)?;
+    Some(Coord::new(lon, lat)).filter(|coord| coord.is_valid())
+}
+
+/// The station of feed stop `stop`, under the stop's name, at the centre of the feed's stops of
+/// that station.
+fn add_station(
+    paired: &Paired<'_, '_>,
+    stop: usize,
+    id: PublicId,
+    builder: &mut EditBuilder<'_>,
+) -> (PlaceId, Box<str>) {
+    let stops = &paired.feed.stops;
+    let station = native::station(&stops[stop].stop_id);
+    let stands: Vec<Coord> = stops
+        .iter()
+        .filter(|row| native::station(&row.stop_id) == station)
+        .filter_map(coordinate)
+        .collect();
+    let mean = |axis: fn(&Coord) -> f64| stands.iter().map(axis).sum::<f64>() / stands.len() as f64;
+    let centre = (!stands.is_empty()).then(|| Coord::new(mean(|c| c.lon), mean(|c| c.lat)));
+    let name = stops[stop].stop_name.as_deref().unwrap_or("");
+    // R009.
+    let published: Box<str> = paired
+        .towns
+        .and_then(|(towns, feed)| towns.czech_name(name, centre, &paired.policy.town_comma, feed))
+        .map_or_else(|| name.into(), Into::into);
+    let place = builder.add_place(
+        if &*published == name { R005 } else { R009 },
+        Place {
+            id,
+            kind: PlaceKind::StopPlace,
+            name: published.clone(),
+            source_code: None,
+            description: None,
+            municipality: None,
+            district_name: None,
+            district_code: None,
+            nearby_place: None,
+            country: Some(paired.run.foreign.country.as_str().into()),
+            position: centre.map(|coord| Position::exact(coord, CoordSource::Overlay)),
+            url: None,
+            timezone: None,
+            wheelchair_boarding: Tristate::Unknown,
+        },
+    );
+    (place, published)
 }
 
 /// R005: the route of the foreign line, run by the agency of the first paired national trip.
@@ -166,7 +205,7 @@ fn add_route(paired: &Paired<'_, '_>, builder: &mut EditBuilder<'_>) -> RouteId 
 /// A leg's calls; `join` is the national join call, at the leg's call of that index, when the
 /// leg is the one at the join: the leg's join call takes its place, boarding point and boarding
 /// (R005), the bus running on there.
-fn leg_calls(leg: &Leg<'_>, stops: &Stops<'_>, join: Option<(usize, &Call)>) -> Vec<Call> {
+fn leg_calls(leg: &Leg<'_>, stops: &Stops, join: Option<(usize, &Call)>) -> Vec<Call> {
     let last = leg.calls.len() - 1;
     let time = |seconds: Option<i32>| OptTime::from(seconds.map(ServiceTime::from_seconds));
     leg.calls
@@ -177,7 +216,7 @@ fn leg_calls(leg: &Leg<'_>, stops: &Stops<'_>, join: Option<(usize, &Call)>) -> 
             let (place, point) = match national {
                 Some(national) => (national.place, national.boarding_point),
                 None => {
-                    let stop = &stops[&call.name];
+                    let stop = &stops[&leg.stops[index]];
                     (stop.place, Some(stop.point))
                 }
             };
@@ -211,20 +250,20 @@ fn leg_calls(leg: &Leg<'_>, stops: &Stops<'_>, join: Option<(usize, &Call)>) -> 
 }
 
 /// R010: where a leg ends, as published.
-fn destination(leg: &Leg<'_>, stops: &Stops<'_>) -> String {
-    let last = leg.calls.last().expect("calls");
-    stops[&last.name].name.to_string()
+fn destination(leg: &Leg<'_>, stops: &Stops) -> String {
+    let last = leg.stops.last().expect("calls");
+    stops[last].name.to_string()
 }
 
 fn transfer(
     from_trip: TripId,
     to_trip: TripId,
     kind: TransferKind,
-    at: Option<LocationRef>,
+    at: Option<(LocationRef, LocationRef)>,
 ) -> Edit {
     Edit::AddTransfer(Transfer {
-        from: at,
-        to: at,
+        from: at.map(|(from, _)| from),
+        to: at.map(|(_, to)| to),
         from_route: None,
         to_route: None,
         from_trip: Some(from_trip),
@@ -283,16 +322,15 @@ fn split(
 
 pub(super) fn add(
     paired: &Paired<'_, '_>,
+    stations: &mut Stations,
     builder: &mut EditBuilder<'_>,
     summary: &mut Summary,
     diagnostics: &mut Diagnostics,
 ) {
-    let stops = add_stops(paired, builder);
+    let stops = add_stops(paired, stations, builder);
     let route = add_route(paired, builder);
     // R008.
-    let namespace = paired
-        .key_namespace
-        .map(|prefix| Namespace(Cow::Owned(format!("{prefix}:gtfs_trip_id"))));
+    let namespace = Namespace(Cow::Owned(format!("{}:gtfs_trip_id", paired.key_namespace)));
     let (t, run, legs) = (paired.t, paired.run, &paired.legs.legs);
     for (national, list) in paired.nationals.iter().zip(paired.parts) {
         if list.is_empty() {
@@ -319,7 +357,7 @@ pub(super) fn add(
             );
             // R005 and R007: the legs in running order, numbered by changes from the join.
             let join = &trip.calls[national.join];
-            let joining_id = through_run::trip(&run.id, &id);
+            let joining_id = through_run::trip(&id, &run.foreign.route);
             let service = builder.service(part.dates);
             let mut added = Vec::with_capacity(chain.legs.len());
             for (index, &leg) in chain.legs.iter().enumerate() {
@@ -367,22 +405,20 @@ pub(super) fn add(
                 added.push(handle);
                 summary.added_trips += 1;
                 // R008.
-                if let Some(namespace) = &namespace {
-                    for &(trip_id, dates) in &leg.trips {
-                        for (from, to) in (dates & part.dates).runs() {
-                            builder.push(
-                                R008,
-                                Edit::AddKey(SourceKey {
-                                    namespace: namespace.clone(),
-                                    identifier: trip_id.into(),
-                                    entity: Entity::Trip(handle),
-                                    valid_from: t.horizon.date_at(from),
-                                    valid_to: t.horizon.date_at(to),
-                                    binding: BindingMethod::SourceNative,
-                                }),
-                            );
-                            summary.keys_added += 1;
-                        }
+                for &(trip_id, dates) in &leg.trips {
+                    for (from, to) in (dates & part.dates).runs() {
+                        builder.push(
+                            R008,
+                            Edit::AddKey(SourceKey {
+                                namespace: namespace.clone(),
+                                identifier: trip_id.into(),
+                                entity: Entity::Trip(handle),
+                                valid_from: t.horizon.date_at(from),
+                                valid_to: t.horizon.date_at(to),
+                                binding: BindingMethod::SourceNative,
+                            }),
+                        );
+                        summary.keys_added += 1;
                     }
                 }
             }
@@ -412,7 +448,11 @@ pub(super) fn add(
             let mut changes = Vec::new();
             for (pair, trips) in chain.legs.windows(2).zip(added.windows(2)) {
                 let name = legs[pair[0]].calls.last().expect("calls").name;
-                let at = LocationRef::BoardingPoint(stops[name].point);
+                let point = |stop: &usize| LocationRef::BoardingPoint(stops[stop].point);
+                let at = (
+                    point(legs[pair[0]].stops.last().expect("calls")),
+                    point(&legs[pair[1]].stops[0]),
+                );
                 builder.push(
                     R007,
                     transfer(trips[0], trips[1], TransferKind::Timed, Some(at)),

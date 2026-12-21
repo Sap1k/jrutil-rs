@@ -1,8 +1,8 @@
 //! A source without national lines (OVL-R137) that keys only its trips (OVL-R138), writes
 //! Czech stop names without diacritics (OVL-R139), publishes no route colours (OVL-R140), writes
 //! stop names unlike the Czech comma style (OVL-R141) and names terminals its own way (OVL-R142),
-//! calls at places instead of posts (OVL-R143) and runs under foreign agencies (OVL-R144): DELFI's
-//! shape, on small timetables.
+//! calls at places instead of posts (OVL-R143), runs under foreign agencies (OVL-R144) and names what
+//! it adds itself (OVL-R145): DELFI's shape, on small timetables.
 
 mod support;
 
@@ -21,8 +21,7 @@ use support::*;
 /// DELFI's profile with the test source's IDs.
 fn delfi_like() -> SourceProfile {
     let text = include_str!("../../../policy/overlay/delfi.toml")
-        .replace("\"delfi-gtfs\"", "\"test-gtfs\"")
-        .replace("key_namespace = \"delfi\"", "key_namespace = \"test\"");
+        .replace("\"delfi-gtfs\"", "\"test-gtfs\"");
     profile(&text)
 }
 
@@ -128,7 +127,7 @@ fn ovl_r137_r138_a_source_without_national_lines_adds_its_own_trips_and_keys_the
     let added = t
         .trips
         .iter()
-        .find(|(_, trip)| trip.id.as_str().starts_with("overlay:test-gtfs:trip:"))
+        .find(|(_, trip)| trip.id.as_str().starts_with("delfi:trip:"))
         .map(|(id, _)| id)
         .unwrap();
     assert_eq!(t.services.get(t.trips[added].service), week);
@@ -139,9 +138,9 @@ fn ovl_r137_r138_a_source_without_national_lines_adds_its_own_trips_and_keys_the
     let mut keys: Vec<(&str, Entity, BindingMethod)> = t
         .keys
         .iter()
-        .filter(|key| key.namespace.as_str().starts_with("test:"))
+        .filter(|key| key.namespace.as_str().starts_with("delfi:"))
         .map(|key| {
-            assert_eq!(key.namespace.as_str(), "test:gtfs_trip_id");
+            assert_eq!(key.namespace.as_str(), "delfi:gtfs_trip_id");
             assert_eq!((key.valid_from, key.valid_to), (day(0), day(6)));
             (&*key.identifier, key.entity, key.binding)
         })
@@ -185,7 +184,7 @@ fn ovl_r140_a_route_without_colours_takes_the_profiles_default_colours() {
         let mut routes: Vec<(String, Option<String>, Option<String>)> = t
             .routes
             .iter()
-            .filter(|(_, route)| route.id.as_str().starts_with("overlay:test-gtfs:route:"))
+            .filter(|(_, route)| route.id.as_str().starts_with("delfi:route:"))
             .map(|(_, route)| {
                 (
                     route.short_name.as_deref().unwrap_or_default().to_owned(),
@@ -249,7 +248,7 @@ fn ovl_r141_a_native_stop_name_takes_the_town_comma() {
         let mut names: Vec<String> = t
             .places
             .iter()
-            .filter(|(_, place)| place.id.as_str().starts_with("overlay:test-gtfs:"))
+            .filter(|(_, place)| place.id.as_str().starts_with("delfi:stop:"))
             .map(|(_, place)| place.name.to_string())
             .collect();
         names.sort();
@@ -298,7 +297,7 @@ fn ovl_r142_an_added_trip_shows_its_terminal_as_the_national_timetable_does() {
         let mut added: Vec<(String, Option<String>)> = t
             .trips
             .iter()
-            .filter(|(_, trip)| trip.id.as_str().starts_with("overlay:test-gtfs:trip:"))
+            .filter(|(_, trip)| trip.id.as_str().starts_with("delfi:trip:"))
             .map(|(_, trip)| {
                 let last = trip.calls.last().unwrap();
                 (
@@ -364,7 +363,7 @@ fn ovl_r143_an_added_call_at_a_base_place_boards_at_its_unspecified_point() {
     let (_, trip) = t
         .trips
         .iter()
-        .find(|(_, trip)| trip.id.as_str().starts_with("overlay:test-gtfs:trip:"))
+        .find(|(_, trip)| trip.id.as_str().starts_with("delfi:trip:"))
         .unwrap();
     let points: Vec<Option<&str>> = trip
         .calls
@@ -493,4 +492,110 @@ fn ovl_r139_a_source_without_diacritics_finds_the_national_place_by_its_folded_n
             }
         }
     }
+}
+
+/// One line's trips over Gama and Delta, which only the source has: Gama with two stands.
+fn own_ids_feed(profile: &SourceProfile) -> jr_formats::gtfs::Feed {
+    let mut feed = trip_feed(
+        profile,
+        &[("r2", "U 28", 3), ("r1", "U 28", 3)],
+        &[
+            ("r1", "x4", ""),
+            ("r1", "x3", ""),
+            ("r1", "x2", ""),
+            ("r1", "x1", ""),
+            ("r2", "y1", ""),
+        ],
+        &[
+            ("x1", "c", "10:44"),
+            ("x1", "d", "11:00"),
+            ("x2", "a", "12:44"),
+            ("x2", "d", "13:00"),
+            ("x3", "c", "14:44"),
+            ("x3", "d", "15:00"),
+            ("x4", "c", "16:44"),
+            ("x4", "d", "17:00"),
+            ("y1", "c", "18:44"),
+            ("y1", "d", "19:00"),
+        ],
+        "",
+    );
+    for stop in &mut feed.stops {
+        let (id, name) = match &*stop.stop_id {
+            "c" => ("de:14628:1400:0:4", "Gama"),
+            "a" => ("de:14628:1400:0:5_G", "Gama Nord"),
+            "d" => ("000018060101", "Delta"),
+            _ => continue,
+        };
+        stop.stop_id = id.into();
+        stop.stop_name = Some(name.into());
+        stop.stop_lat = Some(50.5);
+    }
+    for trip in &mut feed.trips {
+        let number = match &*trip.trip_id {
+            "x1" | "x2" => "028004",
+            "x3" => "028006",
+            "y1" => "1",
+            _ => "",
+        };
+        trip.trip_short_name = Some(number.into());
+    }
+    feed
+}
+
+#[test]
+fn ovl_r145_added_entities_are_named_after_the_sources_stops_lines_and_trips() {
+    let mut base = Base::new();
+    let places = four_places(&mut base);
+    base.serve(&places[..2]);
+    let profile = delfi_like();
+    let (t, _) = applied(&base.t, &profile, own_ids_feed(&profile), None);
+    let ids = |ids: Vec<&str>| {
+        let mut ids: Vec<String> = ids
+            .into_iter()
+            .filter(|id| id.starts_with("delfi:"))
+            .map(str::to_owned)
+            .collect();
+        ids.sort();
+        ids
+    };
+    // The two stands are one place; the stop with an ID of its own form is its own place.
+    assert_eq!(
+        ids(t.places.iter().map(|(_, p)| p.id.as_str()).collect()),
+        ["delfi:stop:000018060101", "delfi:stop:de:14628:1400"]
+    );
+    assert_eq!(
+        ids(t.routes.iter().map(|(_, r)| r.id.as_str()).collect()),
+        ["delfi:route:U%2028", "delfi:route:U%2028~2"]
+    );
+    // A number used twice and a missing number take the departure.
+    assert_eq!(
+        ids(t.trips.iter().map(|(_, r)| r.id.as_str()).collect()),
+        [
+            "delfi:trip:U%2028:028004:1044",
+            "delfi:trip:U%2028:028004:1244",
+            "delfi:trip:U%2028:028006",
+            "delfi:trip:U%2028:1644",
+            "delfi:trip:U%2028~2:1",
+        ]
+    );
+}
+
+#[test]
+fn ovl_r145_a_station_the_base_already_has_is_that_place() {
+    // A through run (THRU-R005) added the station under a name the matcher does not know.
+    let mut base = Base::new();
+    let places = four_places(&mut base);
+    let known = base.place(9, "Elsewhere", Some((51.5, 15.0)));
+    base.t.places[known].id = jr_model::identity::native::place("delfi", "de:14628:1400");
+    base.serve(&[places[0], places[1], known]);
+    let profile = delfi_like();
+    let (t, _) = applied(&base.t, &profile, own_ids_feed(&profile), None);
+    let added = t
+        .trips
+        .rows()
+        .iter()
+        .find(|trip| trip.id.as_str() == "delfi:trip:U%2028:028006")
+        .unwrap();
+    assert_eq!(added.calls[0].place, known);
 }

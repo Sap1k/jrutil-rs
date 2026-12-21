@@ -9,6 +9,8 @@ key_namespace = "delfi"
 maximum_snapshot_skew_days = 7
 # OVL-R138: realtime names DELFI's trips by trip_id only (the phase-2 TripUpdates).
 published_keys = ["trip"]
+# OVL-R145: stops by DHID station (`delfi:stop:de:09372:1457`), routes and trips by number.
+native_ids = true
 
 [routes]
 excluded_route_types = [2]

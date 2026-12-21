@@ -97,7 +97,8 @@ Inputs:
 
 #### THRU-R005 Adding the foreign part
 
-- **What**: per part, a trip `jdf:through:<run>:trip:<hash of the part's ID>` on the part's days,
+- **What**: per part, a trip `<part's ID>:<foreign line>` (`jdf:trip:001398:261213:109:360`) on the
+  part's days,
   with the foreign trip's calls from its first call to the join or from the join to its last,
   its times as the feed states them (each call both, a missing one the other's, as GTFS needs
   at a trip's ends), the headsign of THRU-R010, its wheelchair and bicycle
@@ -105,15 +106,20 @@ Inputs:
   (place, boarding point, pickup and drop-off), so both parts share it and the leg's join is
   open as the bus is: a rider may board the leg towards home at the join and leave the leg
   abroad there. The feed's other ends stay closed (no drop-off at the first call, no pickup at
-  the last). Other calls are at places `jdf:through:<run>:stop:<hash of the stop name>`, one
-  per foreign stop name (named by R009), at the centre of the feed's stops of that name, in the
-  run's foreign country, each with an unspecified boarding point. The trips run under one route per
+  the last). Other calls are at the feed's own stops: a place per DHID station
+  (`delfi:stop:de:14628:1400`, under the spec's `key_namespace`; `identity::native`), named by
+  R009 after its first called stop, at the centre of the feed's stops of that station, in the
+  run's foreign country, and a boarding point per stand (`delfi:stop:de:14628:1400:0:4`) with the
+  feed's position and platform code. A stop ID that names no stand boards at the station's
+  unspecified point. Runs share the stations they both call at. The trips run under one route per
   run, `jdf:route:<line>:through:<foreign line>`, with the foreign line number as its short name,
   the agency, mode and route type of the first paired national trip's route, and the policy's
   `foreign_route_colours`.
 - **Why**: the bus is run by the national line's operator throughout; the foreign feed names
   only the integrated transport system. IDs are derived from what stays stable: the national
-  trip and the stop names.
+  trip and the DHIDs. DELFI's trip numbers do not name a run: of the 65 runs of the 360 at
+  Altenberg (release of 2026-12-19), 10 have one number on weekdays and another at weekends and
+  holidays, and 12 of the 58 numbers are used for several runs a day.
 - **Constants**: `foreign_route_colours` = `00695c` on `ffffff`, the cross-border bus colours of
   the national lines (`jdf_convert.toml`); the foreign feed's colours, if any, are its system's.
 - **Pinned by**: `thru_r004_r005_*`, `thru_r005_the_legs_join_call_boards_as_the_national_one`.
@@ -144,11 +150,11 @@ Inputs:
 
 #### THRU-R008 Keys of the added legs
 
-- **What**: with a key namespace in the spec (`[jdf.through_runs] key_namespace`), each added leg
-  gets the key `<namespace>:gtfs_trip_id` = the feed trip's `trip_id`, per contiguous run of the
+- **What**: each added leg gets the key `<namespace>:gtfs_trip_id` (the spec's
+  `[jdf.through_runs] key_namespace`) = the feed trip's `trip_id`, per contiguous run of the
   days the feed trip and the leg share, binding `source_native`, as the overlay keys the trips it
   adds (OVL-R112). A leg merged from several feed trips with the same calls (THRU-R007) carries
-  each one's ID on that trip's own days. Without a namespace no key is written.
+  each one's ID on that trip's own days.
 - **Why**: DELFI's realtime names its trips by `trip_id`; the 360 legs of 001398 are DELFI
   trips, and DELFI's cross-border trips are keyed the same way by the overlay (OVL-R137, R138).
 - **Constants**: none; the namespace must be in the serving contract (`delfi:gtfs_trip_id`).

@@ -33,6 +33,10 @@ pub struct SourceProfile {
     /// OVL-R138: the kinds of key its namespace publishes, every kind when absent.
     #[serde(default = "all_key_kinds")]
     pub published_keys: Vec<KeyKind>,
+    /// OVL-R145: what the source adds is named after its own identifiers under `key_namespace`,
+    /// and its stops of one DHID station are one stop place.
+    #[serde(default)]
+    pub native_ids: bool,
     /// OVL-R008: the largest distance in days between the source's and the base's snapshots
     /// (checked by the build, which knows both).
     pub maximum_snapshot_skew_days: u32,
@@ -320,6 +324,11 @@ impl SourceProfile {
             );
         }
         let authority = &self.authority;
+        if self.native_ids && authority.national_lines {
+            // Its routes are named by its own lines: one must not serve two national lines.
+            problems
+                .push("native_ids needs authority.national_lines = false (OVL-R145)".to_owned());
+        }
         if !authority.national_lines {
             // OVL-R137: such a source states nothing of a national trip or line.
             if !self.capabilities.is_empty() {

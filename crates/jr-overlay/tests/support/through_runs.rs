@@ -23,14 +23,15 @@ pub const AGENCY: &str = "agency_id,agency_name,agency_url,agency_timezone\n\
     b,Regionalverkehr Dresden,https://www.rvd.de,Europe/Berlin\n";
 pub const ROUTES: &str = "route_id,agency_id,route_short_name,route_type\n\
     r,a,360,3\nother,b,360,3\n";
-pub const STOPS: &str = "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n\
-    altp,Altenberg Bahnhof,50.766,13.754,1,\n\
-    alt,Altenberg Bahnhof Bstg 2,50.7659,13.7541,0,altp\n\
-    dip,Dippoldiswalde Busbahnhof,50.895,13.668,0,\n\
-    kip,Kurort Kipsdorf Bahnhof,50.81,13.70,0,\n\
-    hbf,Dresden Hauptbahnhof,51.040,13.732,0,\n\
-    hbf2,Dresden Hauptbahnhof,51.042,13.734,0,\n\
-    post,Dresden Postplatz,51.050,13.735,0,\n";
+pub const STOPS: &str = "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,\
+    platform_code\n\
+    de:14628:1770,Altenberg Bahnhof,50.766,13.754,1,,\n\
+    de:14628:1770:2:7,Altenberg Bahnhof Bstg 2,50.7659,13.7541,0,de:14628:1770,7\n\
+    de:14628:1400:0:4,Dippoldiswalde Busbahnhof,50.895,13.668,0,,4\n\
+    de:14628:1790,Kurort Kipsdorf Bahnhof,50.81,13.70,0,,\n\
+    de:14612:28:1:5,Dresden Hauptbahnhof,51.040,13.732,0,,5\n\
+    de:14612:28:1:6_G,Dresden Hauptbahnhof,51.042,13.734,0,,6\n\
+    de:14612:37,Dresden Postplatz,51.050,13.735,0,,\n";
 
 /// Day 0 of the horizon is Sunday 2025-12-14; `s1` runs days 0–27, `s2` days 0–13, `s3` 14–27.
 pub const CALENDAR: &str = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,\
@@ -42,16 +43,16 @@ pub const CALENDAR: &str = "service_id,monday,tuesday,wednesday,thursday,friday,
 /// Towards Dresden from the join: Altenberg 10:40 … Dresden Hbf 11:30, Postplatz 11:40.
 pub fn outbound(trip: &str, hbf_arrival: &str) -> String {
     format!(
-        "{trip},10:40:00,10:40:00,alt,1\n{trip},11:00:00,11:00:00,dip,2\n\
-         {trip},{hbf_arrival}:00,{hbf_arrival}:00,hbf,3\n{trip},11:40:00,11:40:00,post,4\n"
+        "{trip},10:40:00,10:40:00,de:14628:1770:2:7,1\n{trip},11:00:00,11:00:00,de:14628:1400:0:4,2\n\
+         {trip},{hbf_arrival}:00,{hbf_arrival}:00,de:14612:28:1:5,3\n{trip},11:40:00,11:40:00,de:14612:37,4\n"
     )
 }
 
 /// Towards the join from Dresden: Postplatz 11:50, Hbf 12:00 … Altenberg 12:50.
 pub fn inbound(trip: &str) -> String {
     format!(
-        "{trip},11:50:00,11:50:00,post,1\n{trip},12:00:00,12:00:00,hbf2,2\n\
-         {trip},12:30:00,12:30:00,dip,3\n{trip},12:50:00,12:50:00,alt,4\n"
+        "{trip},11:50:00,11:50:00,de:14612:37,1\n{trip},12:00:00,12:00:00,de:14612:28:1:6_G,2\n\
+         {trip},12:30:00,12:30:00,de:14628:1400:0:4,3\n{trip},12:50:00,12:50:00,de:14628:1770:2:7,4\n"
     )
 }
 
@@ -150,13 +151,12 @@ pub fn runs() -> Vec<Run> {
 
 /// The pass over `base` and `feed`, applied; the timetable passes `check()` (apply checks it).
 pub fn applied(base: &Timetable, feed: &Feed) -> (Timetable, Summary, Vec<(String, String)>) {
-    applied_with(base, feed, None, None)
+    applied_with(base, feed, None)
 }
 
 pub fn applied_with(
     base: &Timetable,
     feed: &Feed,
-    key_namespace: Option<&str>,
     towns: Option<&TownPositions>,
 ) -> (Timetable, Summary, Vec<(String, String)>) {
     let runs = runs();
@@ -169,7 +169,7 @@ pub fn applied_with(
             feed,
             policy: &policy,
             domestic_country: "CZ",
-            key_namespace,
+            key_namespace: "delfi",
             towns,
         },
         &mut diagnostics,
@@ -230,8 +230,8 @@ pub fn codes(diagnostics: &[(String, String)], code: &str) -> usize {
 /// Dresden Hbf 11:30 and Postplatz.
 pub fn split_at_dippoldiswalde(leaves: &str) -> String {
     format!(
-        "f1,10:40:00,10:40:00,alt,1\nf1,10:58:00,10:58:00,dip,2\n\
-         f2,{leaves}:00,{leaves}:00,dip,1\nf2,11:30:00,11:30:00,hbf,2\n\
-         f2,11:40:00,11:40:00,post,3\n"
+        "f1,10:40:00,10:40:00,de:14628:1770:2:7,1\nf1,10:58:00,10:58:00,de:14628:1400:0:4,2\n\
+         f2,{leaves}:00,{leaves}:00,de:14628:1400:0:4,1\nf2,11:30:00,11:30:00,de:14612:28:1:5,2\n\
+         f2,11:40:00,11:40:00,de:14612:37,3\n"
     )
 }

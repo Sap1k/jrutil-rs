@@ -1043,7 +1043,7 @@ fn through_runs(
             feed: &feed,
             policy: &policy,
             domestic_country,
-            key_namespace: spec.key_namespace.as_deref(),
+            key_namespace: &spec.key_namespace,
             towns: Some(towns),
         },
         diagnostics,

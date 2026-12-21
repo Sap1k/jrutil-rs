@@ -15,6 +15,7 @@ use super::base::BaseView;
 use super::calendar::{self, DAY, OVL_R056};
 use super::columns::{StopColumns, TripColumns};
 use super::hooks::{self, CrosswalkRow};
+use super::own_ids::OwnIds;
 use crate::profile::{RouteTier, SourceProfile};
 
 /// A source route enters unless its `route_type` is one the profile excludes or its mode is one
@@ -190,7 +191,7 @@ pub struct SourceCall {
 pub struct NativePlace {
     /// Index into [`PreparedSource::groups`].
     pub group: u32,
-    /// `identity::overlay::stop_place` of the group's registry key.
+    /// `identity::overlay::stop_place` of the group's registry key, or the source's own (R145).
     pub id: PublicId,
     /// The registry's pinned place ID, where the registry pins the group.
     pub pinned: Option<Box<str>>,
@@ -238,6 +239,8 @@ pub struct PreparedSource<'a> {
     pub post_keys: Vec<Option<Box<str>>>,
     pub inferences: Vec<ContextInference>,
     pub native_places: Vec<NativePlace>,
+    /// R145, for a source that names what it adds itself.
+    pub own_ids: Option<OwnIds>,
     /// R020.
     pub window: Option<(Date, Date)>,
     /// R019.
@@ -390,12 +393,14 @@ pub fn read<'a>(
         post_keys,
         inferences: Vec::new(),
         native_places: Vec::new(),
+        own_ids: None,
         window,
         crosswalk,
         folded_trips: 0,
         folded_days_lost: 0,
     };
     source.group_of_stop = vec![None; source.feed.stops.len()];
+    source.own_ids = profile.native_ids.then(|| super::own_ids::own_ids(&source));
     source
 }
 

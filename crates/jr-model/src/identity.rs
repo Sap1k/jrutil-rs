@@ -472,9 +472,8 @@ pub mod overlay {
 
 /// Through runs (`docs/rules/through-runs.md`): a road trip whose foreign part runs under
 /// another line is published as two trips joined in seat, the foreign part from a foreign feed.
-/// Nothing here is named after the foreign feed's identifiers, whose trip IDs do not outlive a
-/// release: the foreign part is named after the national trip it continues, its stops after
-/// their names.
+/// The foreign part is named after the national trip it continues, since the foreign feed's trip
+/// IDs do not outlive a release; its stops after the foreign feed's ([`super::native`]).
 pub mod through_run {
     use sha2::{Digest, Sha256};
 
@@ -493,10 +492,10 @@ pub mod through_run {
         trip.child(&["through", &hash])
     }
 
-    /// The foreign part joined in seat to national trip (or part) `trip` by run `run`.
-    pub fn trip(run: &str, trip: &PublicId) -> PublicId {
-        let hash = hex(&Sha256::digest(trip.as_str().as_bytes()), 20);
-        PublicId::build("jdf:through", &[run, "trip", &hash])
+    /// The foreign part joined in seat to national trip (or part) `trip`, by the public number
+    /// of the foreign line it runs under.
+    pub fn trip(trip: &PublicId, short_name: &str) -> PublicId {
+        trip.child(&[short_name])
     }
 
     /// A further leg of foreign part `trip`, `changes` changes away from the join, where the
@@ -509,16 +508,86 @@ pub mod through_run {
     pub fn route(line: &str, short_name: &str) -> PublicId {
         PublicId::build("jdf:route", &[line, "through", short_name])
     }
+}
 
-    /// A stop of the foreign parts of run `run`, by the foreign feed's stop name.
-    pub fn place(run: &str, name: &str) -> PublicId {
-        let hash = hex(&Sha256::digest(name.as_bytes()), 16);
-        PublicId::build("jdf:through", &[run, "stop", &hash])
+/// What a foreign feed adds to the road timetable, where its own identifiers are ones a reader
+/// can follow and that outlive a release (DELFI: DHIDs, line numbers, trip numbers): named after
+/// them, under the feed's key namespace.
+///
+/// A DHID is `<country>:<municipality>:<station>[:<area>:<stand>]` (`de:14628:1400:0:4`, stand 4
+/// of Dippoldiswalde, Busbahnhof): its first three parts name the station. DELFI marks some with
+/// a trailing `_G`, once or more, which says nothing of the stop. Any other stop ID names a stop
+/// with no stands.
+pub mod native {
+    use super::PublicId;
+
+    fn unmarked(stop: &str) -> &str {
+        stop.trim_end_matches("_G")
     }
 
-    /// Where the foreign part's calls at `place` board: the stop as a whole.
-    pub fn unspecified_point(place: &PublicId) -> PublicId {
-        place.child(&["unspecified"])
+    /// The length of a DHID's station, `None` for any other stop ID.
+    fn station_length(stop: &str) -> Option<usize> {
+        let mut parts = stop.splitn(4, ':');
+        let (country, municipality, station) = (parts.next()?, parts.next()?, parts.next()?);
+        let is_country = country.len() == 2 && country.bytes().all(|b| b.is_ascii_lowercase());
+        (is_country && !municipality.is_empty() && !station.is_empty())
+            .then(|| country.len() + municipality.len() + station.len() + 2)
+    }
+
+    fn stop_id(namespace: &str, stop: &str) -> PublicId {
+        let parts: Vec<&str> = match station_length(stop) {
+            Some(_) => stop.split(':').collect(),
+            None => vec![stop],
+        };
+        PublicId::build(&format!("{namespace}:stop"), &parts)
+    }
+
+    /// The station a stop belongs to: a DHID's station, else the stop itself.
+    pub fn station(stop: &str) -> &str {
+        let stop = unmarked(stop);
+        station_length(stop).map_or(stop, |length| &stop[..length])
+    }
+
+    /// The place of a stop: its station.
+    pub fn place(namespace: &str, stop: &str) -> PublicId {
+        stop_id(namespace, station(stop))
+    }
+
+    /// The boarding point of a stop whose ID names a stand; `None` when it names a station only.
+    pub fn stand(namespace: &str, stop: &str) -> Option<PublicId> {
+        let stop = unmarked(stop);
+        (stop.len() > station(stop).len()).then(|| stop_id(namespace, stop))
+    }
+
+    /// A route, by its public number. `variant` counts from 2 the further routes of one number.
+    pub fn route(namespace: &str, line: &str, variant: usize) -> PublicId {
+        let id = PublicId::build(&format!("{namespace}:route"), &[line]);
+        with_variant(id, variant)
+    }
+
+    /// A trip of a line, by what tells it apart there (`label`: its number, and more where that
+    /// repeats). `route` and `variant` count from 2 the further routes and trips of one name.
+    pub fn trip(
+        namespace: &str,
+        line: &str,
+        route: usize,
+        label: &[&str],
+        variant: usize,
+    ) -> PublicId {
+        let line = PublicId::build(&format!("{namespace}:trip"), &[line]);
+        with_variant(with_variant(line, route).child(label), variant)
+    }
+
+    pub fn agency(namespace: &str, agency: &str) -> PublicId {
+        PublicId::build(&format!("{namespace}:agency"), &[agency])
+    }
+
+    fn with_variant(id: PublicId, variant: usize) -> PublicId {
+        if variant < 2 {
+            id
+        } else {
+            PublicId(format!("{id}~{variant}").into_boxed_str())
+        }
     }
 }
 
@@ -594,7 +663,7 @@ mod tests {
     }
 
     #[test]
-    fn the_through_run_scheme_is_named_after_the_national_trip_and_stop_names() {
+    fn the_through_run_scheme_is_named_after_the_national_trip() {
         let trip = PublicId::build("jdf:trip", &["001398", "261213", "109"]);
         let dates = crate::DateSet::from_indices([3, 4]);
         let part = through_run::part(&trip, &dates);
@@ -603,16 +672,52 @@ mod tests {
                 .starts_with("jdf:trip:001398:261213:109:through:")
         );
         assert_eq!(part.as_str().len(), trip.as_str().len() + 9 + 12);
-        let foreign = through_run::trip("001398-360", &trip);
-        assert!(foreign.as_str().starts_with("jdf:through:001398-360:trip:"));
-        assert_ne!(foreign, through_run::trip("001398-360", &part));
+        let foreign = through_run::trip(&trip, "360");
+        assert_eq!(foreign.as_str(), "jdf:trip:001398:261213:109:360");
+        assert_ne!(foreign, through_run::trip(&part, "360"));
         assert_eq!(
             through_run::route("001398", "360").as_str(),
             "jdf:route:001398:through:360"
         );
-        assert_ne!(
-            through_run::place("001398-360", "Dresden Hauptbahnhof"),
-            through_run::place("001398-360", "Dresden Postplatz")
+    }
+
+    #[test]
+    fn the_native_scheme_names_stations_and_stands_by_dhid() {
+        let place = |stop: &str| native::place("delfi", stop).to_string();
+        let stand = |stop: &str| native::stand("delfi", stop).map(|id| id.to_string());
+        assert_eq!(place("de:14628:1400:0:4"), "delfi:stop:de:14628:1400");
+        assert_eq!(
+            stand("de:14628:1400:0:4").as_deref(),
+            Some("delfi:stop:de:14628:1400:0:4")
+        );
+        // DELFI's mark is no part of the stop.
+        assert_eq!(native::station("de:09372:1457:2:1a_G_G"), "de:09372:1457");
+        assert_eq!(
+            stand("de:09372:1457:2:1a_G_G").as_deref(),
+            Some("delfi:stop:de:09372:1457:2:1a")
+        );
+        // A station without stands, and a stop ID that is no DHID.
+        assert_eq!(place("de:14628:3628"), "delfi:stop:de:14628:3628");
+        assert_eq!(stand("de:14628:3628"), None);
+        assert_eq!(place("000018060101"), "delfi:stop:000018060101");
+        assert_eq!(stand("000018060101"), None);
+        assert_eq!(place("NVBW:1:2:3"), "delfi:stop:NVBW%3A1%3A2%3A3");
+    }
+
+    #[test]
+    fn the_native_scheme_names_routes_and_trips_by_number() {
+        assert_eq!(native::route("delfi", "599", 1).as_str(), "delfi:route:599");
+        assert_eq!(
+            native::route("delfi", "599", 2).as_str(),
+            "delfi:route:599~2"
+        );
+        assert_eq!(
+            native::trip("delfi", "U28", 1, &["028004", "1044"], 1).as_str(),
+            "delfi:trip:U28:028004:1044"
+        );
+        assert_eq!(
+            native::trip("delfi", "599", 2, &["7"], 3).as_str(),
+            "delfi:trip:599~2:7~3"
         );
     }
 

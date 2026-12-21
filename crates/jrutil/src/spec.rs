@@ -58,7 +58,7 @@
 //! [jdf.through_runs]                    # optional: lines that run on abroad under a foreign line
 //! runs = "geodata/through-runs/through-runs-v1.toml"
 //! feed = "sources/delfi/delfi-through-runs.zip"   # the foreign GTFS feed
-//! key_namespace = "delfi"               # optional: keys the added legs (THRU-R008)
+//! key_namespace = "delfi"               # of its stop IDs and trip keys (THRU-R005, R008)
 //!
 //! [jdf.filtered]                        # optional: the road feed without other feeds' lines
 //! rules = "geodata/filtered-jdf/rules-v1.json"
@@ -183,9 +183,9 @@ pub struct ThroughRunsSpec {
     pub runs: PathBuf,
     /// The foreign GTFS feed the foreign parts are taken from, a ZIP.
     pub feed: PathBuf,
-    /// THRU-R008: the feed's key namespace prefix (`delfi`); the legs get no keys without it.
-    #[serde(default)]
-    pub key_namespace: Option<String>,
+    /// The feed's key namespace prefix (`delfi`), of its stops' IDs (THRU-R005) and its trips'
+    /// keys (THRU-R008).
+    pub key_namespace: String,
 }
 
 #[derive(Debug, Deserialize)]

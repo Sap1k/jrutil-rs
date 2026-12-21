@@ -78,8 +78,8 @@ pub const R004: Rule = Rule {
 /// feed trip's calls up to (or from) the join, with the foreign times, on the paired days, under
 /// a route of the foreign line number run by the national trip's agency, in the policy's
 /// colours (the foreign feed's own are not the national line's either). Its join call is the
-/// national trip's, its boarding included; its other stops are places by the foreign stop
-/// names, at the centre of the foreign stops of that name.
+/// national trip's, its boarding included; its other stops are the foreign feed's stations, each
+/// at the centre of its stands, and their stands (`identity::native`).
 pub const R005: Rule = Rule {
     id: "THRU-R005",
     summary: "the foreign part is added from the foreign feed, sharing the join call",
@@ -104,8 +104,7 @@ pub const R007: Rule = Rule {
     summary: "a foreign part may change between the feed's trips, with a timed transfer",
 };
 
-/// With a key namespace in the input, each added leg resolves the foreign feed trip it came
-/// from: `<namespace>:gtfs_trip_id`, the feed's `trip_id`, per contiguous run of the leg's days
+/// Each added leg resolves the foreign feed trip it came from: `<namespace>:gtfs_trip_id`, the feed's `trip_id`, per contiguous run of the leg's days
 /// (`source_native`), as the overlay keys the trips it adds (OVL-R112).
 ///
 /// DELFI's realtime names its trips by `trip_id`; the 360 legs of 001398 are DELFI trips.
@@ -147,8 +146,9 @@ pub struct ThroughRunInput<'a> {
     pub policy: &'a Policy,
     /// The national timetable's own country: a place with no country or this one is at home.
     pub domestic_country: &'a str,
-    /// R008: the foreign feed's key namespace prefix (`delfi`); none keys nothing.
-    pub key_namespace: Option<&'a str>,
+    /// The foreign feed's key namespace prefix (`delfi`), of its stops' IDs (R005) and its
+    /// trips' keys (R008).
+    pub key_namespace: &'a str,
     /// R009: the towns foreign stop names may start with; none leaves the names as they are.
     pub towns: Option<&'a TownPositions>,
 }
@@ -196,9 +196,18 @@ pub fn through_runs(input: ThroughRunInput<'_>, diagnostics: &mut Diagnostics) -
         .towns
         .map(|_| crate::town_comma::feed_names(input.feed));
     let towns = input.towns.zip(feed_names.as_ref());
+    let mut stations = add::Stations::default();
     for run in input.runs {
         summary.runs += 1;
-        one_run(&input, towns, run, &mut builder, &mut summary, diagnostics);
+        one_run(
+            &input,
+            towns,
+            run,
+            &mut stations,
+            &mut builder,
+            &mut summary,
+            diagnostics,
+        );
     }
     ThroughRuns {
         edits: builder.finish(),
@@ -222,6 +231,7 @@ fn one_run(
     input: &ThroughRunInput<'_>,
     towns: Option<(&TownPositions, &FeedNames)>,
     run: &Run,
+    stations: &mut add::Stations,
     builder: &mut EditBuilder<'_>,
     summary: &mut Summary,
     diagnostics: &mut Diagnostics,
@@ -328,6 +338,7 @@ fn one_run(
         &add::Paired {
             t,
             run,
+            feed: input.feed,
             nationals: &nationals,
             legs: &legs,
             chains: &chains,
@@ -336,6 +347,7 @@ fn one_run(
             policy: input.policy,
             towns,
         },
+        stations,
         builder,
         summary,
         diagnostics,

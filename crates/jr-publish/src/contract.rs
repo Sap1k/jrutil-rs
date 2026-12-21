@@ -15,7 +15,7 @@ pub const DIAGNOSTICS_SCHEMA_VERSION: i64 = 1;
 pub const IDENTITY_CONTRACT: &str = "jrutil-identity-v1";
 
 /// Feed prefixes every primary-key identifier starts with (the contract's `ids` rule).
-pub const FEED_PREFIXES: [&str; 3] = ["jdf:", "overlay:", "czptt:"];
+pub const FEED_PREFIXES: [&str; 4] = ["jdf:", "overlay:", "delfi:", "czptt:"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contract {
@@ -260,7 +260,7 @@ mod tests {
         let contract = contract();
         // 5.6: station board platforms and tracks (CZPTT-R125).
         assert_eq!(contract.namespaces["sr70:board"].entity_kind, "location");
-        assert_eq!((contract.major, contract.minor), (5, 6));
+        assert_eq!((contract.major, contract.minor), (5, 7));
         assert_eq!(contract.relations.len(), 19);
         assert_eq!(contract.relations[0].name, "agency");
 
@@ -298,7 +298,7 @@ mod tests {
             contract.namespaces["delfi:gtfs_trip_id"].entity_kind,
             "trip"
         );
-        assert_eq!((contract.major, contract.minor), (5, 6));
+        assert_eq!((contract.major, contract.minor), (5, 7));
     }
 
     #[test]

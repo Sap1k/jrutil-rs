@@ -15,6 +15,7 @@ mod groups;
 mod hooks;
 mod names;
 mod native;
+mod own_ids;
 mod report;
 mod routes;
 mod signature;
@@ -56,6 +57,7 @@ const MODULE_RULES: &[&[Rule]] = &[
     stops::RULES,
     context::RULES,
     native::RULES,
+    own_ids::RULES,
     signature::RULES,
 ];
 
@@ -165,7 +167,7 @@ pub fn prepare<'a>(
     // R047, R054.
     let pins = native::pins(input.places);
     sources.par_iter_mut().for_each(|source| {
-        native::native_places(source, &pins, input.towns);
+        native::native_places(source, input.base, &pins, input.towns);
         context::place_calls(source);
     });
 

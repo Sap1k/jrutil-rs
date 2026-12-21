@@ -23,8 +23,8 @@ fn thru_r001_another_agencys_line_or_a_trip_passing_the_join_is_not_a_foreign_pa
     let line = line();
     // `other` is another agency's 360; `through` passes the join.
     let stop_times = format!(
-        "{}through,10:30:00,10:30:00,post,1\nthrough,10:40:00,10:40:00,alt,2\n\
-         through,11:00:00,11:00:00,dip,3\n",
+        "{}through,10:30:00,10:30:00,de:14612:37,1\nthrough,10:40:00,10:40:00,de:14628:1770:2:7,2\n\
+         through,11:00:00,11:00:00,de:14628:1400:0:4,3\n",
         outbound("x", "11:30")
     );
     let feed = foreign_feed(
@@ -55,8 +55,8 @@ fn thru_r002_a_foreign_trip_off_at_the_outer_end_does_not_pair() {
 fn thru_r002_two_partners_on_a_day_pair_neither() {
     let line = line();
     // f2 ends at Kipsdorf rather than Postplatz: both fit the national trip equally well.
-    let other_end = "f2,10:40:00,10:40:00,alt,1\nf2,11:00:00,11:00:00,dip,2\n\
-         f2,11:30:00,11:30:00,hbf,3\nf2,11:40:00,11:40:00,kip,4\n";
+    let other_end = "f2,10:40:00,10:40:00,de:14628:1770:2:7,1\nf2,11:00:00,11:00:00,de:14628:1400:0:4,2\n\
+         f2,11:30:00,11:30:00,de:14612:28:1:5,3\nf2,11:40:00,11:40:00,de:14628:1790,4\n";
     let stop_times = format!("{}{other_end}", outbound("f1", "11:30"));
     let feed = foreign_feed(
         &[("f1", "r", "s1", "Dresden"), ("f2", "r", "s2", "Dresden")],
@@ -71,7 +71,7 @@ fn thru_r002_two_partners_on_a_day_pair_neither() {
         .trips
         .rows()
         .iter()
-        .find(|trip| trip.id.as_str().starts_with("jdf:through:"))
+        .find(|trip| trip.id.as_str().ends_with(":360"))
         .unwrap();
     assert_eq!(running(&t, added), days(14..28));
 }
@@ -95,7 +95,8 @@ fn thru_r002_the_same_run_twice_on_a_day_is_one_partner() {
 fn thru_r002_a_foreign_part_starting_after_the_national_trip_does_not_pair() {
     // DELFI runs some days only Dippoldiswalde – Altenberg: pairing it would lose Dresden.
     let line = line();
-    let stop_times = "late,12:30:00,12:30:00,dip,1\nlate,12:50:00,12:50:00,alt,2\n";
+    let stop_times =
+        "late,12:30:00,12:30:00,de:14628:1400:0:4,1\nlate,12:50:00,12:50:00,de:14628:1770:2:7,2\n";
     let feed = foreign_feed(&[("late", "r", "s1", "Altenberg")], stop_times);
     let (t, summary, _) = applied(&line.base.t, &feed);
     assert_eq!(summary.paired_trips, 0);
@@ -132,8 +133,8 @@ fn via_kipsdorf() -> Base {
 #[test]
 fn thru_r002_a_part_starting_minutes_after_the_national_trip_still_covers_it() {
     // DELFI starts at Dresden Hbf at 12:06 where the timetable has 12:00; the rest agrees.
-    let late = "f2,12:06:00,12:06:00,hbf,1\nf2,12:30:00,12:30:00,dip,2\n\
-         f2,12:40:00,12:40:00,kip,3\nf2,12:50:00,12:50:00,alt,4\n";
+    let late = "f2,12:06:00,12:06:00,de:14612:28:1:5,1\nf2,12:30:00,12:30:00,de:14628:1400:0:4,2\n\
+         f2,12:40:00,12:40:00,de:14628:1790,3\nf2,12:50:00,12:50:00,de:14628:1770:2:7,4\n";
     let feed = foreign_feed(&[("f2", "r", "s1", "Altenberg")], late);
     let (_, summary, _) = applied(&via_kipsdorf().t, &feed);
     assert_eq!(summary.paired_trips, 1);
@@ -142,9 +143,9 @@ fn thru_r002_a_part_starting_minutes_after_the_national_trip_still_covers_it() {
 #[test]
 fn thru_r002_an_outer_time_off_by_minutes_still_pairs_on_the_other_shared_times() {
     // DELFI's Dresden Hbf is three minutes off the timetable's; the stops after it agree.
-    let off_at_hbf = "f2,11:50:00,11:50:00,post,1\nf2,12:03:00,12:03:00,hbf2,2\n\
-         f2,12:30:00,12:30:00,dip,3\nf2,12:40:00,12:40:00,kip,4\n\
-         f2,12:50:00,12:50:00,alt,5\n";
+    let off_at_hbf = "f2,11:50:00,11:50:00,de:14612:37,1\nf2,12:03:00,12:03:00,de:14612:28:1:6_G,2\n\
+         f2,12:30:00,12:30:00,de:14628:1400:0:4,3\nf2,12:40:00,12:40:00,de:14628:1790,4\n\
+         f2,12:50:00,12:50:00,de:14628:1770:2:7,5\n";
     let feed = foreign_feed(&[("f2", "r", "s1", "Altenberg")], off_at_hbf);
     // Line 001398 with Dippoldiswalde as the only other German call: one shared time is not
     // enough.
@@ -172,8 +173,8 @@ fn thru_r002_a_foreign_trip_on_the_national_trips_domestic_side_does_not_pair() 
     // Ends at Altenberg at 10:40 and shares minutes with the Czech calls (10:00, 10:20): the
     // national trip arrives from Teplice, not from Dresden.
     let line = line();
-    let stop_times = "f1,10:00:00,10:00:00,post,1\nf1,10:20:00,10:20:00,dip,2\n\
-         f1,10:40:00,10:40:00,alt,3\n";
+    let stop_times = "f1,10:00:00,10:00:00,de:14612:37,1\nf1,10:20:00,10:20:00,de:14628:1400:0:4,2\n\
+         f1,10:40:00,10:40:00,de:14628:1770:2:7,3\n";
     let feed = foreign_feed(&[("f1", "r", "s1", "Altenberg")], stop_times);
     let (_, summary, _) = applied(&line.base.t, &feed);
     assert_eq!(summary.paired_trips, 0);
@@ -184,8 +185,8 @@ fn thru_r002_the_nearest_of_two_partners_on_a_day_pairs() {
     // f2 is a minute off at Dippoldiswalde: f1 fits better and pairs every day.
     let line = line();
     let near = outbound("f1", "11:30");
-    let off = "f2,10:40:00,10:40:00,alt,1\nf2,11:01:00,11:01:00,dip,2\n\
-         f2,11:30:00,11:30:00,hbf,3\nf2,11:40:00,11:40:00,post,4\n";
+    let off = "f2,10:40:00,10:40:00,de:14628:1770:2:7,1\nf2,11:01:00,11:01:00,de:14628:1400:0:4,2\n\
+         f2,11:30:00,11:30:00,de:14612:28:1:5,3\nf2,11:40:00,11:40:00,de:14612:37,4\n";
     let feed = foreign_feed(
         &[("f1", "r", "s1", "Dresden"), ("f2", "r", "s1", "Dresden")],
         &format!("{near}{off}"),
@@ -197,7 +198,7 @@ fn thru_r002_the_nearest_of_two_partners_on_a_day_pairs() {
         .trips
         .rows()
         .iter()
-        .find(|trip| trip.id.as_str().starts_with("jdf:through:"))
+        .find(|trip| trip.id.as_str().ends_with(":360"))
         .unwrap();
     assert_eq!(
         seconds_at(&t, added, "Dippoldiswalde Busbahnhof"),
@@ -222,7 +223,7 @@ fn thru_r007_a_run_split_abroad_pairs_as_two_legs_with_a_timed_change() {
     );
     assert_eq!(codes(&diagnostics, "through_run_change"), 1);
     let part = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
-    let joining = ids::trip("001398-360", &part);
+    let joining = ids::trip(&part, "360");
     let first = trip(&t, joining.as_str());
     let second = trip(&t, ids::leg(&joining, 1).as_str());
     assert_eq!(running(&t, second), days(0..28));

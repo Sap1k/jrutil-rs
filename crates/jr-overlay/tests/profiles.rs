@@ -77,7 +77,15 @@ fn ovl_r137_a_source_without_national_lines_states_nothing() {
         ),
         Err(ProfileError::Invalid { .. })
     ));
-    assert!(delfi_with("national_lines = false", "national_lines = true").is_ok());
+    // Its lines name its routes (OVL-R145), so they must not be the national ones.
+    assert!(matches!(
+        delfi_with("national_lines = false", "national_lines = true"),
+        Err(ProfileError::Invalid { .. })
+    ));
+    let hashed = include_str!("../../../policy/overlay/delfi.toml")
+        .replace("native_ids = true", "native_ids = false")
+        .replace("national_lines = false", "national_lines = true");
+    assert!(SourceProfile::parse(&hashed).is_ok());
 }
 
 #[test]

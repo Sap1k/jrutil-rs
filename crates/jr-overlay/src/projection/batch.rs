@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use jr_model::identity::{jdf, overlay};
+use jr_model::identity::{jdf, native, overlay};
 use jr_model::timetable::{
     Agency, BindingMethod, BoardingPoint, BoardingPointKind, Call, CoordSource, Entity, Mode,
     Namespace, Place, PlaceKind, Position, Route, SourceKey, TimetableKind, Trip, Tristate, Zone,
@@ -316,7 +316,11 @@ pub fn build(
                     .iter()
                     .find(|a| a.agency_id.as_deref().unwrap_or("") == &*agency_key)
                     .or(source.feed.agencies.first());
-                let id = overlay::agency(source.source_id(), &agency_key);
+                let id = if source.own_ids.is_some() {
+                    native::agency(&source.profile.key_namespace, &agency_key)
+                } else {
+                    overlay::agency(source.source_id(), &agency_key)
+                };
                 if let Some(stated) = row.and_then(|a| a.agency_timezone.as_deref())
                     && !CZECH_TIME.contains(&stated)
                 {

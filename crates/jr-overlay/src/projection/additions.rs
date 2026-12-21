@@ -15,7 +15,7 @@ use crate::prepare::{PlaceRef, Prepared};
 /// (R085). Equivalent additions (same mode, public line number, days and calls at the same
 /// places and times) collapse into one, represented by the first by (source, trip ID); every
 /// member maps to it. An addition is `identity::overlay::added_trip` of its representative and
-/// days, on the projection's target route, with the source trip's fields and full headsign
+/// days (or the source's own, R145), on the projection's target route, with the source trip's fields and full headsign
 /// (R092). (Calls at source-native places compare by their source stop, as in the reference.)
 pub const OVL_R090: Rule = Rule {
     id: "OVL-R090",
@@ -180,11 +180,14 @@ pub fn plan(
                 })
                 .collect();
             Addition {
-                id: overlay::added_trip(
-                    source.source_id(),
-                    trip_id(first.source, first.trip),
-                    &dates,
-                ),
+                id: match &source.own_ids {
+                    Some(own) => own.trips[first.trip as usize].clone(),
+                    None => overlay::added_trip(
+                        source.source_id(),
+                        trip_id(first.source, first.trip),
+                        &dates,
+                    ),
+                },
                 source: first.source,
                 trip: first.trip,
                 members: members

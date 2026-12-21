@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use jr_model::identity::native;
 use jr_model::{Coord, Rule};
 
 use super::columns::StopColumns;
@@ -25,7 +26,8 @@ pub const OVL_R016: Rule = Rule {
 /// first member in `stops.txt`, members in file order.
 ///
 /// BASE_PLAN 14.1 grouping order. The group's key, in the namespaced form of section 4.2, is
-/// what the reviewed registry pins source-native places by.
+/// what the reviewed registry pins source-native places by. With `native_ids` the stops of one
+/// DHID station are one group under its first member's name (R145).
 pub const OVL_R039: Rule = Rule {
     id: "OVL-R039",
     summary: "scheduled source stops grouped by parent station, else key column and name",
@@ -53,8 +55,8 @@ pub fn group_stops(source: &mut PreparedSource<'_>, scheduled: &[bool], names: &
             .parent_station
             .as_deref()
             .filter(|parent| !parent.trim().is_empty());
-        let key = match parent {
-            Some(parent) => (true, parent.to_owned()),
+        let (parent, local_id, station) = match parent {
+            Some(parent) => (true, parent.to_owned(), None),
             None => {
                 // R016.
                 let value = profile
@@ -63,19 +65,23 @@ pub fn group_stops(source: &mut PreparedSource<'_>, scheduled: &[bool], names: &
                     .as_ref()
                     .and_then(|hook| columns.get(stop, &hook.key_column))
                     .unwrap_or(&stop.stop_id);
+                // R145: the stands of a station are one group, whatever they are called.
+                let station = profile.native_ids.then(|| native::station(value));
+                let value = station.unwrap_or(value);
                 let local = if profile.stops.split_flat_groups_by_name {
                     let words = names.key_words(stop.stop_name.as_deref().unwrap_or(""));
                     format!("group:{value}:{}", words.join("-"))
                 } else {
                     format!("group:{value}")
                 };
-                (false, local)
+                (false, local, station.map(str::to_owned))
             }
         };
-        let group = *keys.entry(key.clone()).or_insert_with(|| {
+        let key = (parent, station.unwrap_or_else(|| local_id.clone()));
+        let group = *keys.entry(key).or_insert_with(|| {
             groups.push(StopGroup {
-                local_id: key.1.clone().into(),
-                parent: key.0,
+                local_id: local_id.into(),
+                parent,
                 members: Vec::new(),
                 name: "".into(),
                 position: None,
