@@ -346,15 +346,17 @@ fn serving_r033_an_accepted_pattern_shapes_its_trips_with_offsets_on_match_point
     );
     let plan = Plan::of(&f.t);
     let id = pattern_of(&plan, trip).to_owned();
-    // Offsets are taken by match_seq, not file order.
+    // Offsets are taken by match_seq, not file order, and are the shape points' own distances.
     let (status, shapes, offsets) = routed(&id, &BEND, &[(1, 2, 14000.0), (0, 0, 0.0)]);
     let output = companion(&status, &shapes, &offsets);
 
     let (summary, diagnostics) = f.apply(&plan, Ok(&output));
     assert!(diagnostics.is_empty());
     let shape = f.t.trips[trip].shape.as_ref().unwrap();
-    assert_eq!(&*shape.offsets, [Some(0.0), None, Some(14000.0)]);
     let row = &f.t.shapes[shape.shape];
+    let end = *distances_along(&row.points).last().unwrap();
+    assert!((13_000.0..15_000.0).contains(&end) && end != 14_000.0);
+    assert_eq!(&*shape.offsets, [Some(0.0), None, Some(end)]);
     assert!(row.id.as_str().starts_with("czptt:shape:motis:"));
     assert_eq!(row.generation, ShapeGeneration::Motis);
     let points: Vec<(f64, f64)> = row.points.iter().map(|p| (p.lat, p.lon)).collect();

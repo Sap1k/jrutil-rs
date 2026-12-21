@@ -35,9 +35,36 @@ pub fn distance_m(a: Coord, b: Coord) -> f64 {
     2.0 * EARTH_RADIUS_M * h.sqrt().min(1.0).asin()
 }
 
+/// Each point's distance along the line from its first point, in metres to the millimetre
+/// (coordinates carry about a centimetre). The one source of distances along a shape, so a
+/// trip's distances are its shape's.
+pub fn distances_along(points: &[Coord]) -> Vec<f64> {
+    let mut travelled = 0.0;
+    let mut previous = None;
+    points
+        .iter()
+        .map(|&point| {
+            travelled += previous.map_or(0.0, |previous| distance_m(previous, point));
+            previous = Some(point);
+            (travelled * 1000.0).round() / 1000.0
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distances_along_a_line_start_at_zero_and_add_up() {
+        let line =
+            [(14.0, 50.0), (14.1, 50.0), (14.1, 50.1)].map(|(lon, lat)| Coord::new(lon, lat));
+        let sum = distance_m(line[0], line[1]) + distance_m(line[1], line[2]);
+        let along = distances_along(&line);
+        assert_eq!((along.len(), along[0]), (3, 0.0));
+        assert!((along[2] - sum).abs() <= 0.0005 && along[2] == (sum * 1000.0).round() / 1000.0);
+        assert!(distances_along(&[]).is_empty());
+    }
 
     #[test]
     fn distance_between_two_prague_stations() {

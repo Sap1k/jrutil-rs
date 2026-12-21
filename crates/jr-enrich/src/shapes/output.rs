@@ -29,7 +29,6 @@ pub(super) struct Routed {
 pub(super) struct Offset {
     pub match_seq: usize,
     pub point_index: usize,
-    pub dist_m: f64,
 }
 
 impl Routed {
@@ -137,10 +136,10 @@ fn offset(fields: &[&str]) -> Option<Offset> {
     let [_, match_seq, point_index, metres] = fields else {
         return None;
     };
+    number(metres).filter(|metres| *metres >= 0.0)?;
     Some(Offset {
         match_seq: match_seq.parse().ok()?,
         point_index: point_index.parse().ok()?,
-        dist_m: number(metres).filter(|metres| *metres >= 0.0)?,
     })
 }
 

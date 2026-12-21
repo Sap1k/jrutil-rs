@@ -9,9 +9,12 @@ source_format_version = "1.11"
 [agencies]
 timezone = "Europe/Prague"
 language = "cs"
-# A website without one of these anywhere in it gets the prefix.
+# A website without one of these gets the prefix.
 url_schemes = ["http://", "https://"]
 url_prefix = "http://"
+# A Czech phone number has this many digits after the calling code.
+phone_calling_code = "420"
+phone_national_digits = 9
 
 # JDF-R408: a six-digit licence without a preferential LinExt designation is published by its
 # last `licence_suffix` digits, leading zeros removed.

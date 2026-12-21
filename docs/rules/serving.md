@@ -882,12 +882,14 @@ the F# writer has no cache of its own.
 - `shape`: new rows appended after the existing ones in ordinal shape-id order,
   `generation_method = motis`.
 - `shape_point`: per new shape, `sequence` = 0-based point index, `longitude`, `latitude`,
-  `distance_traveled` = companion `dist_m`.
+  `distance_traveled` = metres from the first point (`geo::distances_along`, to the
+  millimetre).
 - `trip.shape_id` set for every trip whose pattern was accepted.
-- `trip_call.shape_distance_traveled` for those trips: the `dist_m` of `offsets.csv` row *k*
-  of the pattern (rows taken in file order; `point_index` ignored), where *k* is the index of
-  the call's sequence among the trip's match-point sequences; calls that are no match point
-  get null. Trips not shaped keep null.
+- `trip_call.shape_distance_traveled` for those trips: the `distance_traveled` of the shape
+  point named by `point_index` of the pattern's `offsets.csv` row with `match_seq` *k*, where
+  *k* is the index of the call's sequence among the trip's match-point sequences; calls that
+  are no match point get null. Trips not shaped keep null. The companion's `dist_m`, rounded to
+  0.1 m, is not used: with it a trip could end past its shape.
 
 ### 8.5 Diagnostics (`route_shapes` section)
 
@@ -1423,7 +1425,8 @@ depends on it). "Pinned by" names tests in `jrutil.tests/ServingContractTests.fs
 - Why: "feed distances have no common unit" (comment).
 - Pinned by: none.
 - Constants: radius 6,371,000 m, 0.1 m.
-- Verdict: `replace`: generation method is a model field; distance via `jr_model::geo`.
+- Verdict: `replace`: generation method is a model field; distance via
+  `jr_model::geo::distances_along`, to the millimetre.
 
 **SERVING-R035 Transfer key**
 - What: `feedId(feed, "transfer", GTFS selector columns)`.

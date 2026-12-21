@@ -254,7 +254,9 @@ fn candidate(node: &osm::Node, policy: &Policy) -> Option<Candidate> {
     if !eligible {
         return None;
     }
-    let plc = tag(node, &rules.plc_tag).and_then(|value| plc(value, rules));
+    let plc = tag(node, &rules.plc_tag)
+        .and_then(|value| plc(value, rules))
+        .or_else(|| tag(node, &rules.uic_tag).and_then(|value| uic_plc(value, rules)));
     let country = match &plc {
         Some(plc) => Some(
             plc.chars()
@@ -312,4 +314,13 @@ fn plc(value: &str, rules: &OsmPolicy) -> Option<Box<str>> {
             }
         });
     well_formed.then(|| compact.into())
+}
+
+/// CZPTT-R023: the PLC a UIC station number stands for, in a country whose numbers are PLCs.
+fn uic_plc(value: &str, rules: &OsmPolicy) -> Option<Box<str>> {
+    let value = value.trim();
+    rules.uic_countries.iter().find_map(|(number, country)| {
+        let code = value.strip_prefix(&**number)?;
+        plc(&format!("{country}{code}"), rules)
+    })
 }

@@ -54,6 +54,8 @@ pub struct AgenciesPolicy {
     pub language: Box<str>,
     pub url_schemes: Vec<Box<str>>,
     pub url_prefix: Box<str>,
+    pub phone_calling_code: Box<str>,
+    pub phone_national_digits: usize,
 }
 
 /// JDF-R408.

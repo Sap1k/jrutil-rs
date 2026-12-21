@@ -1,6 +1,6 @@
 //! `agency`, `route`, `shape`, `shape_point`: direct copies of the published rows.
 
-use jr_model::geo::distance_m;
+use jr_model::geo::distances_along;
 use jr_model::handle::Handle;
 use jr_model::timetable::{Mode, ShapeGeneration, TimetableKind};
 
@@ -122,19 +122,15 @@ pub fn shape(p: &Published) -> Result<Table, PublishError> {
     )
 }
 
-/// Points numbered from 0; `distance_traveled` is the running great-circle distance from the
-/// first point.
+/// Points numbered from 0, with their distance from the first point (`geo::distances_along`).
 pub fn shape_point(p: &Published) -> Result<Table, PublishError> {
     let mut rows: Vec<(&str, i32, f64, f64, f64)> = Vec::new();
     for (id, shape) in p.t.shapes.iter() {
         if !p.shape[id.index()] {
             continue;
         }
-        let mut travelled = 0.0;
-        for (index, point) in shape.points.iter().enumerate() {
-            if index > 0 {
-                travelled += distance_m(shape.points[index - 1], *point);
-            }
+        let distances = distances_along(&shape.points);
+        for (index, (point, travelled)) in shape.points.iter().zip(distances).enumerate() {
             let sequence = i32::try_from(index).map_err(|_| PublishError::OutOfRange {
                 relation: "shape_point",
                 field: "sequence",

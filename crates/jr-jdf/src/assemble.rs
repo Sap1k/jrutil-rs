@@ -10,6 +10,7 @@
 //! (`semantics`); the national keys (`keys`).
 
 mod calls;
+mod contacts;
 mod keys;
 mod lines;
 pub mod operators;

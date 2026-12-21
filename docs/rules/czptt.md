@@ -562,7 +562,10 @@ CZPTT sidecars are byte-identical`. **Proposed verdict:** drop (AGENTS rule 8: n
 
 #### CZPTT-R023 — OSM PLC normalisation
 - **What:** `ref:EU:PLC` with all whitespace removed and upper-cased; kept only if it matches
-  `^[A-Z]{2}[0-9]{5}$`.
+  `^[A-Z]{2}[0-9]{5}$`. Without one, a `uic_ref` of a UIC country code in `uic_countries` and five
+  digits is that country's PLC (`5616446` is `SK16446`). Only Slovakia is listed: there OSM's
+  numbers are the timetable's, while Austrian and German ones name other stations. Names alone
+  put `Vrbovce zastávka z` on `Vrbovce`, as both have the same railway core (R091).
 - **Where:** `loadOsmCandidates` (327–334).
 - **Why:** PLC = country + 5-digit primary code.
 - **Pinned by:** `OSM nodes resolve PLC and name matches`.
@@ -1558,7 +1561,9 @@ CZPTT sidecars are byte-identical`. **Proposed verdict:** drop (AGENTS rule 8: n
   R090 form equals one of the point's names); `normalized_railway_name` (R091 cores equal);
   `normalized_fuzzy_name` (all OSM nodes with best compatible similarity ≥ `0.58` over all name
   pairs, sorted by `(−score, objectId)`, first `32`). The fuzzy score is used only for this cut,
-  not for choosing among survivors.
+  not for choosing among survivors. A node with another number (R023) of the point's country is
+  another station and never matches by name: `Svrčinovec zast. z` (`SK18175`) is not the halt
+  `Svrčinovec` (`5618165`) on the line to Skalité.
 - **Where:** `CzPttBundle.convert` (197–308).
 - **Why:** NATIONAL_CZPTT.md coordinate authority order (steps 2, 4, 5, 6).
 - **Pinned by:** `OSM nodes resolve PLC and name matches`, `Unknown-country OSM names allow

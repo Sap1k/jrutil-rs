@@ -863,6 +863,12 @@ also claims the date-bitmap rules, the architect decides the owner (Q1).
 - **Diagnostic:** none.
 - **Proposed verdict:** port with fixes: anchored scheme test, null URL (serving verdict 7);
   phone choice is Q4 (B5).
+- **Now** (`crates/jr-jdf/src/assemble/contacts.rs`): GTFS takes one phone number and a valid
+  URL. The phone is the first number of the text, without further numbers, notes and extension
+  ranges (`222 744 900, 725 100 725`, `546 411 053-7`); a Czech one ends after nine digits, a
+  foreign one keeps its area code and extension (`+48 (18) 337 55 21`). The
+  website is the first of the text; a space in the place of a dot is repaired
+  (`www atlas-bus.cz`), and one without a usable host is left out.
 
 ### Stage 6 — routes
 

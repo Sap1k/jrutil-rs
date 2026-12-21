@@ -143,6 +143,19 @@ fn czptt_r022_r025_osm_candidates_tags_plc_country_and_order() {
             ("is_in:country_code", "pl "),
         ],
     );
+    // A Slovak UIC number is a PLC; an Austrian one is not.
+    f.node(
+        14,
+        48.8,
+        17.5,
+        &[("railway", "halt"), ("uic_ref", "5616446")],
+    );
+    f.node(
+        15,
+        46.8,
+        15.3,
+        &[("railway", "halt"), ("uic_ref", "8101582")],
+    );
     let mut diagnostics = Diagnostics::new();
     let evidence = f.evidence(&mut diagnostics);
 
@@ -168,6 +181,8 @@ fn czptt_r022_r025_osm_candidates_tags_plc_country_and_order() {
             (9, None, Some("AT"), vec![]),
             (10, Some("CZ57076"), Some("CZ"), vec!["FOO", "FU"]),
             (13, None, Some("PL"), vec![]),
+            (14, Some("SK16446"), Some("SK"), vec![]),
+            (15, None, None, vec![]),
         ]
     );
     assert!(diagnostics.is_empty());
@@ -214,6 +229,62 @@ fn czptt_r089_r094_plc_and_exact_name_matches() {
     );
     assert_near(node, 16.30, 48.20);
     assert_near(f.position_of("AT", "22222").unwrap(), 16.40, 48.30);
+}
+
+/// Vrbovce and Vrbovce zastávka have one railway core; their numbers tell them apart.
+#[test]
+fn czptt_r023_r094_a_uic_number_tells_a_halt_from_its_station() {
+    let mut f = Fixture::new();
+    f.path(
+        "a",
+        &[
+            at("SK", "16446", "Vrbovce zastávka z", "08:00", true),
+            at("SK", "16486", "Vrbovce", "08:04", true),
+        ],
+    );
+    for (id, lat, lon, name, number) in [
+        (1, 48.82439, 17.5163, "Vrbovce", "5616486"),
+        (2, 48.80485, 17.52869, "Vrbovce zastávka", "5616446"),
+    ] {
+        f.node(
+            id,
+            lat,
+            lon,
+            &[("railway", "halt"), ("name", name), ("uic_ref", number)],
+        );
+    }
+    let outcome = f.run();
+    f.apply(outcome);
+    assert_near(f.position_of("SK", "16446").unwrap(), 17.52869, 48.80485);
+    assert_near(f.position_of("SK", "16486").unwrap(), 17.5163, 48.82439);
+}
+
+/// Svrčinovec zastávka has no number in OSM, its neighbour of the same core has: the neighbour
+/// is not it, however close.
+#[test]
+fn czptt_r094_a_node_with_another_number_never_matches_by_name() {
+    let mut f = Fixture::new();
+    f.path(
+        "a",
+        &[
+            at("SK", "18175", "Svrčinovec zast. z", "08:00", true),
+            at("SK", "15656", "Čadca", "08:05", true),
+        ],
+    );
+    let station = |name: &'static str, number: &'static str| {
+        [("railway", "station"), ("name", name), ("uic_ref", number)]
+    };
+    f.node(1, 49.44525, 18.78694, &station("Čadca", "5615656"));
+    f.node(2, 49.48028, 18.79312, &station("Svrčinovec", "5618165"));
+    f.node(
+        3,
+        49.48204,
+        18.78844,
+        &[("railway", "halt"), ("name", "Svrčinovec zastávka")],
+    );
+    let outcome = f.run();
+    f.apply(outcome);
+    assert_near(f.position_of("SK", "18175").unwrap(), 18.78844, 49.48204);
 }
 
 /// The F# test "Unknown-country OSM names allow railway suffix and fuzzy matching", with the

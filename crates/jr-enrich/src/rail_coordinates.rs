@@ -278,6 +278,8 @@ pub struct OsmPolicy {
     pub plc_tag: Box<str>,
     pub plc_country_letters: usize,
     pub plc_code_digits: usize,
+    pub uic_tag: Box<str>,
+    pub uic_countries: BTreeMap<Box<str>, Box<str>>,
     pub country_tags: Vec<Box<str>>,
     pub name_tags: Vec<Box<str>>,
     pub country_alpha3: BTreeMap<Box<str>, Box<str>>,

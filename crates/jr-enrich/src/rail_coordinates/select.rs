@@ -136,6 +136,9 @@ impl<'a> Resolver<'a> {
         for method in Method::ALL {
             let mut plausible = Vec::new();
             for &candidate in self.group(point, method) {
+                if self.numbered_otherwise(point, candidate) {
+                    continue;
+                }
                 let coord = self.evidence.candidates[candidate].coord;
                 if self.plausible(point, coord, resolved) {
                     plausible.push(candidate);
@@ -180,6 +183,16 @@ impl<'a> Resolver<'a> {
             Method::RailwayName => indexed(&self.evidence.by_core, name.core()),
             Method::FuzzyName => &self.fuzzy_scored(point).0,
         }
+    }
+
+    /// CZPTT-R094: the candidate carries another station's number of the point's country.
+    fn numbered_otherwise(&self, point: usize, candidate: usize) -> bool {
+        let row = &self.network.points[point];
+        self.evidence.candidates[candidate]
+            .plc
+            .as_deref()
+            .and_then(|plc| plc.strip_prefix(row.country))
+            .is_some_and(|code| code != row.code)
     }
 
     fn fuzzy_scored(&self, point: usize) -> &(Vec<usize>, Vec<f64>) {

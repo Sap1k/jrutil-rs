@@ -23,6 +23,11 @@ eligible = [
 plc_tag = "ref:EU:PLC"
 plc_country_letters = 2
 plc_code_digits = 5
+# R023: without a PLC, a `uic_ref` of a UIC country code listed here and `plc_code_digits` digits
+# is that country's PLC. Only where OSM's numbers are the timetable's: Austrian and German ones
+# name other stations (Summerau's is St. Peter im Sulmtal's in OSM).
+uic_tag = "uic_ref"
+uic_countries = { "56" = "SK" }
 # R024: the country when the PLC gives none, first non-blank tag wins; values trimmed,
 # upper-cased and mapped through `country_alpha3`.
 country_tags = ["addr:country", "is_in:country_code"]

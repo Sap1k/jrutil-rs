@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use jr_model::geo::distances_along;
 use jr_model::identity;
 use jr_model::timetable::{Shape, ShapeGeneration, TripShape};
 use jr_model::{
@@ -69,10 +70,12 @@ pub const SERVING_R032: Rule = Rule {
     summary: "a pattern with a status and shape points is accepted unless its offsets misalign",
 };
 
-/// A shaped trip's offset on a call is the `dist_m` of the pattern's offset whose `match_seq`
-/// is the call's index among the trip's match points; a call that is no match point has none.
+/// A shaped trip's offset on a call is the distance of the shape point (`geo::distances_along`)
+/// that the pattern's offset with the call's `match_seq` points at; `match_seq` is the call's
+/// index among the trip's match points, and a call that is no match point has none.
 ///
-/// Offsets are metres from the shape's first point (serving contract 5.2).
+/// Offsets are metres from the shape's first point (serving contract 5.2). The companion's own
+/// `dist_m` is rounded to 0.1 m, which put trip ends past the end of their shape.
 pub const SERVING_R033: Rule = Rule {
     id: "SERVING-R033",
     summary: "trip shape offsets by match_seq on match-point calls, none on the others",
@@ -116,7 +119,7 @@ pub struct NotRouted {
     pub unsupported_mode: BTreeMap<String, usize>,
 }
 
-/// An accepted pattern: the companion's points and, per match point, its offset in metres.
+/// An accepted pattern: the companion's points and, per match point, its distance along them.
 struct Accepted {
     points: Vec<Coord>,
     offsets: Vec<f64>,
@@ -293,9 +296,9 @@ fn decide(
     }
     let match_points = plan.patterns[pattern].points.len();
     match line_up(&routed.offsets[pattern], match_points, points.len()) {
-        Ok(offsets) => Ok(Accepted {
+        Ok(at) => Ok(Accepted {
             points: points.clone(),
-            offsets,
+            offsets: along(points, &at),
         }),
         Err(problem) => {
             diagnostics.push(
@@ -312,12 +315,18 @@ fn decide(
     }
 }
 
-/// The offset of every match point, by `match_seq`, or why the offsets do not line up.
+/// SERVING-R033: the distance of each of the shape points `at`.
+fn along(points: &[Coord], at: &[usize]) -> Vec<f64> {
+    let distances = distances_along(points);
+    at.iter().map(|&index| distances[index]).collect()
+}
+
+/// The shape point of every match point, by `match_seq`, or why the offsets do not line up.
 fn line_up(
     offsets: &[Offset],
     match_points: usize,
     shape_points: usize,
-) -> Result<Vec<f64>, String> {
+) -> Result<Vec<usize>, String> {
     if offsets.len() != match_points {
         return Err(format!(
             "{} offsets for {match_points} match points",
@@ -333,7 +342,7 @@ fn line_up(
             ));
         }
         match by_point.get_mut(offset.match_seq) {
-            Some(slot @ None) => *slot = Some(offset.dist_m),
+            Some(slot @ None) => *slot = Some(offset.point_index),
             Some(Some(_)) => return Err(format!("match point {} twice", offset.match_seq)),
             None => return Err(format!("no match point {}", offset.match_seq)),
         }

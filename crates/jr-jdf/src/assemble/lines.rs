@@ -13,6 +13,7 @@ use jr_model::{AgencyId, Diagnostic, Diagnostics, RouteId, Rule, Severity, Timet
 use sha2::{Digest, Sha256};
 
 use super::calls::Plans;
+use super::contacts::{phone, website};
 use super::{AssembleError, Policy};
 use crate::merge::{Merged, Version};
 
@@ -49,9 +50,9 @@ pub const R408: Rule = Rule {
 };
 
 /// An agency: `jdf:agency:<IČO>:<distinction>`, the name verbatim, the website (with `http://`
-/// unless it carries a scheme anywhere, F# parity), the information phone (`Telefon informace`,
-/// the number for passengers; never the office or dispatch number: B5 fixed, `docs/roadmap.md`),
-/// the e-mail, the IČO as the registration number; timezone and language from policy.
+/// unless it carries a scheme; a space for a dot is repaired, one without a usable host left
+/// out), the first number of the information phone (`Telefon informace`, the number for
+/// passengers; never the office or dispatch number: B5 fixed, `docs/roadmap.md`), the e-mail, the IČO as the registration number; timezone and language from policy.
 pub const R426: Rule = Rule {
     id: "JDF-R426",
     summary: "Agencies carry name, website, information phone, e-mail and the IČO",
@@ -508,23 +509,13 @@ pub(crate) fn build(
 pub(super) fn agency_row(agency: &crate::batch::Agency, policy: &Policy) -> Agency {
     let blank = |text: &Option<Box<str>>| text.clone().filter(|t| !t.trim().is_empty());
     let p = &policy.agencies;
-    let url = blank(&agency.website).map(|site| {
-        if p.url_schemes.iter().any(|scheme| site.contains(&**scheme)) {
-            site
-        } else {
-            format!("{}{site}", p.url_prefix).into()
-        }
-    });
     Agency {
         id: identity::jdf::agency(&agency.id, agency.distinction),
         name: agency.name.clone(),
-        url,
+        url: agency.website.as_deref().and_then(|site| website(site, p)),
         timezone: p.timezone.clone(),
         language: Some(p.language.clone()),
-        phone: agency
-            .info_phone
-            .clone()
-            .filter(|phone| !phone.trim().is_empty()),
+        phone: agency.info_phone.as_deref().and_then(|text| phone(text, p)),
         fare_url: None,
         email: blank(&agency.email),
         registration: Some(agency.id.clone()),
