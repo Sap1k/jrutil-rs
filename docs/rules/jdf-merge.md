@@ -83,7 +83,7 @@ of the port.
 | Q4 | Port: retired rows are parsed and not treated specially (R209). |
 | Q5 | Port the asymmetry of one-component suffixes (R219) as it is. Recorded as a limitation. |
 | Q6 | The synonym file is ported verbatim, conflicting lines included: changing it moves stop identities. A load-time diagnostic reports alternatives that appear in two lines. |
-| Q7 | Port R246 with both arms; the last tie-break is batch-name order, then position in the batch. |
+| Q7 | Port R246 with both arms; the last tie-break is batch-name order, then position in the batch. An undated batch (JDF 1.8, 1.9) counts as made with the licence's newest one, not as the oldest (changed 2026-12-21). |
 | Q8 | Port the side-by-side units (R243, R244) with the day-class masks, in batch-name order. |
 | Q9, Q10 | A version is never copied: its trips are masked with the dates it wins (R248). Trip IDs: `jdf:trip:<line>:<yymmdd>[:det]:<trip>`; a version sharing start and detour flag with an earlier-ending one appends eight hex characters of SHA-256 of `<yymmdd from>|<yymmdd to>` (the export date leaves the hash: fixes B8); side-by-side versions with identical published validity append `:p2`, `:p3` … in batch-name order. No `:pN` for date chunks. |
 | Calendar questions | Port R255–R268 as written, undated odd/even weeks included; the holiday table and the Easter rule become data and a correct algorithm (the 2051 crash is fixed). |
@@ -1056,6 +1056,10 @@ or `alias_of` column; the reviewer adds them.
 - **Diagnostic:** none.
 - **Proposed verdict:** port the detour arm; drop the batch-date arm or keep it as dead weight
   (Q7): within one export it never fires.
+- **Changed 2026-12-21:** it did fire within one export: JDF 1.8 and 1.9 batches have no creation
+  date, so with absent < any date an old 1.10/1.11 version published for years ahead beat the
+  current one (001585 and 001590 ran on 2025 timetables; 13 licences in that day's export). An
+  absent date now counts as the licence's newest, and R247 decides on validity.
 
 #### JDF-R247 — Per-date winner
 - **What:** boundaries = distinct sorted `{head.validFrom, head.validTo + 1}` over units (current
@@ -1687,7 +1691,8 @@ match kind of each spelling, and the published validity of cut chunks (kept only
   2051/2059.
 - **B11 — Batch-date priority is inert** (R246): all batches of one export share the creation date
   **(data)**, so "a newer batch wins" never fires and identical-validity conflicts are settled by
-  batch file-name order (merged distinction).
+  batch file-name order (merged distinction). Undated 1.8/1.9 batches were the exception: see
+  R246's change of 2026-12-21.
 - **B12 — Registry identities are validated in the wrong terms** (R207). `registry.py validate`
   checks the 75 m separation per casefolded raw key with exact okres/country; JrUtil matches on
   synonym-normalized components with locality compatible when absent. Two rows with different ids

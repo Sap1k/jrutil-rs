@@ -41,7 +41,10 @@ pub const R245: Rule = Rule {
 };
 
 /// Priority: a detour with priority beats a version without it; between two of the same class
-/// the newer batch wins (absent dates are oldest). Within one export the batch dates are equal.
+/// the newer batch wins. Batches of JDF 1.8 and 1.9 carry no date; they count as made with the
+/// newest batch of the licence, not as the oldest, so that their validity decides (R247): a
+/// carrier may publish the current timetable in 1.9 after an older one in 1.11 (001585, 001590).
+/// Within one export the batch dates are equal.
 pub const R246: Rule = Rule {
     id: "JDF-R246",
     summary: "Detour priority, then the newer batch",
@@ -135,20 +138,26 @@ fn detour_priority(r: &Version, o: &Version, year_end: Date) -> bool {
     r.route.detour && !(ends_with && r.route.timetable_valid_from < o.route.timetable_valid_from)
 }
 
-/// R246.
-fn has_priority(r: &Version, o: &Version, year_end: Date) -> bool {
+/// R246; `newest` is the licence's newest batch date, which an undated batch counts as.
+fn has_priority(r: &Version, o: &Version, year_end: Date, newest: Option<Date>) -> bool {
     let (rd, od) = (
         detour_priority(r, o, year_end),
         detour_priority(o, r, year_end),
     );
-    (rd && (!od || o.created < r.created)) || (!od && o.created < r.created)
+    let newer = o.created.or(newest) < r.created.or(newest);
+    (rd && (!od || newer)) || (!od && newer)
 }
 
 /// R247; `ri`, `oi` are the versions' places in batch order.
-fn beats(r: &Version, ri: usize, o: &Version, oi: usize, year_end: Date) -> bool {
-    if has_priority(r, o, year_end) {
+fn beats(
+    (r, ri): (&Version, usize),
+    (o, oi): (&Version, usize),
+    year_end: Date,
+    newest: Option<Date>,
+) -> bool {
+    if has_priority(r, o, year_end, newest) {
         true
-    } else if has_priority(o, r, year_end) {
+    } else if has_priority(o, r, year_end, newest) {
         false
     } else if r.route.timetable_valid_from != o.route.timetable_valid_from {
         r.route.timetable_valid_from > o.route.timetable_valid_from
@@ -168,6 +177,7 @@ fn won_intervals(
     code_sets: &CodeSets,
     jdf: &crate::Policy,
 ) -> HashMap<usize, Vec<(Date, Date)>> {
+    let newest = licence.iter().filter_map(|&i| versions[i].created).max();
     // R244: units.
     let mut units: Vec<(Vec<usize>, u8)> = Vec::new();
     for &index in licence {
@@ -178,7 +188,7 @@ fn won_intervals(
             head.route.timetable_valid_from == version.route.timetable_valid_from
                 && end_of(head) == end_of(version)
                 && head.route.detour == version.route.detour
-                && head.created == version.created
+                && head.created.or(newest) == version.created.or(newest)
                 && unit_mask & mask == 0
         });
         match partner {
@@ -222,11 +232,10 @@ fn won_intervals(
             winner = match winner {
                 Some(best)
                     if !beats(
-                        version,
-                        head(unit),
-                        &versions[head(best)],
-                        head(best),
+                        (version, head(unit)),
+                        (&versions[head(best)], head(best)),
                         year_end,
+                        newest,
                     ) =>
                 {
                     Some(best)

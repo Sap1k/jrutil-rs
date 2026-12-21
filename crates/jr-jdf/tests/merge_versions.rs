@@ -211,6 +211,23 @@ fn r243_r244_versions_of_one_validity_sharing_days_keep_only_one() {
     assert_eq!(count(&diagnostics, "jdf_version_superseded"), 1);
 }
 
+#[test]
+fn r246_an_undated_batch_is_not_older_than_a_dated_one() {
+    // Line 001585, GVD 2027: the current timetable came in JDF 1.9, whose batches carry no
+    // date, beside a 2025 one in JDF 1.11 published for years ahead.
+    let old = version("b1", false, date(2025, 1, 11), Some(date(2028, 1, 31)));
+    let mut current = version("b2", false, d(1, 1), Some(END));
+    current.batch.header.created = None;
+    for batches in [
+        vec![old.clone(), current.clone()],
+        vec![current.clone(), old.clone()],
+    ] {
+        let merged = merge(batches);
+        let current = merged.versions.iter().find(|v| &*v.batch == "b2");
+        assert_eq!(current.expect("the undated version").won, [(d(1, 1), END)]);
+    }
+}
+
 fn keyed(created: Date, detour: bool, from: Date, to: Date) -> FixedBatch {
     batch(&format!("b-{from}-{to}-{detour}"))
         .created(created)
