@@ -2715,3 +2715,28 @@ all of the first four items by construction.
 - **Pinned by**: `ovl_r142_an_added_trip_shows_its_terminal_as_the_national_timetable_does`.
 - **Constants**: `terminal_headsigns` (default off; on in `policy/overlay/delfi.toml`).
 - **Diagnostic**: none.
+
+#### OVL-R143 Calls at a base place itself board at its unspecified point
+
+- **What**: an output call whose source stop is published as a base place itself (R079: a source
+  without `boarding_points` and `call_boarding_points`) boards at the place's unspecified point,
+  the one national calls without a post use (JDF-R418). A place without one gets
+  `<place>:unspecified`. A native place then has no boarding points and is called itself.
+- **Where**: `crates/jr-overlay/src/projection/batch.rs` (`build`, `Handles::point`).
+- **Why**: a place with boarding points is published as a station (SERVING-R009), and GTFS
+  forbids calls at stations; DELFI's buses called at `Děčín,hl.nádr.` itself.
+- **Pinned by**: `ovl_r143_an_added_call_at_a_base_place_boards_at_its_unspecified_point`.
+- **Constants**: none.
+- **Diagnostic**: none.
+
+#### OVL-R144 Added agencies take the base's timezone
+
+- **What**: an agency R102 adds has the base agencies' timezone, whatever its own; the times stay
+  as the source writes them. A stated zone outside `Europe/Prague`, `Europe/Berlin`,
+  `Europe/Bratislava`, `Europe/Vienna` and `Europe/Warsaw`, which keep the same time, is
+  diagnosed.
+- **Where**: `crates/jr-overlay/src/projection/batch.rs` (`build`).
+- **Why**: GTFS requires one timezone in a feed; DELFI's agencies state `Europe/Berlin`.
+- **Pinned by**: `ovl_r144_an_added_agency_takes_the_bases_timezone`.
+- **Constants**: the zones (`CZECH_TIME`).
+- **Diagnostic**: `overlay_agency_timezone` (warning).

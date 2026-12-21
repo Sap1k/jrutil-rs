@@ -1,9 +1,9 @@
-//! The batch of edits (OVL-R091, R098, R101, R102, R104, R111, R117, R130, R135), assembled in
-//! the order stated in `projection.rs`.
+//! The batch of edits (OVL-R091, R098, R101, R102, R104, R111, R117, R130, R135, R140,
+//! R143, R144), assembled in the order stated in `projection.rs`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use jr_model::identity::overlay;
+use jr_model::identity::{jdf, overlay};
 use jr_model::timetable::{
     Agency, BindingMethod, BoardingPoint, BoardingPointKind, Call, CoordSource, Entity, Mode,
     Namespace, Place, PlaceKind, Position, Route, SourceKey, TimetableKind, Trip, Tristate, Zone,
@@ -116,9 +116,39 @@ pub const OVL_R140: Rule = Rule {
     summary: "a source route without colours takes the profile's default colours",
 };
 
+/// A source's call published at a base place itself (R079) boards at the place's unspecified
+/// point, the one its national calls without a post use (JDF-R418), added where it is missing.
+/// A native place without posts has no points and is called itself.
+///
+/// A place with boarding points is a GTFS station, and trips may not call at stations.
+pub const OVL_R143: Rule = Rule {
+    id: "OVL-R143",
+    summary: "calls at a base place itself board at its unspecified point",
+};
+
+/// An added agency (R102) takes the base agencies' timezone; the times stay as the source
+/// writes them. A source zone whose clock may differ from Czechia's is
+/// `overlay_agency_timezone`.
+///
+/// A GTFS feed has one timezone; DELFI's `Europe/Berlin` keeps the same time as
+/// `Europe/Prague`.
+pub const OVL_R144: Rule = Rule {
+    id: "OVL-R144",
+    summary: "added agencies take the base's timezone",
+};
+
+/// The zones that keep Czechia's time.
+const CZECH_TIME: [&str; 5] = [
+    "Europe/Prague",
+    "Europe/Berlin",
+    "Europe/Bratislava",
+    "Europe/Vienna",
+    "Europe/Warsaw",
+];
+
 pub const RULES: &[Rule] = &[
     OVL_R091, OVL_R098, OVL_R101, OVL_R102, OVL_R104, OVL_R111, OVL_R117, OVL_R130, OVL_R135,
-    OVL_R140,
+    OVL_R140, OVL_R143, OVL_R144,
 ];
 
 /// One output trip: a part of a base trip, an unchanged base trip, or an addition.
@@ -160,6 +190,8 @@ pub struct Built {
 struct Handles {
     native: HashMap<(u32, u32), PlaceId>,
     posts: Vec<Option<BoardingPointId>>,
+    /// R143: per base place called itself.
+    unspecified: HashMap<PlaceId, BoardingPointId>,
     derived: Vec<Option<RouteId>>,
 }
 
@@ -174,7 +206,8 @@ impl Handles {
     fn point(&self, stop: OutStop) -> Option<BoardingPointId> {
         match stop {
             OutStop::Post(post) => self.posts[post as usize],
-            OutStop::Place(_) => None,
+            OutStop::Place(OutPlace::Base(place)) => self.unspecified.get(&place).copied(),
+            OutStop::Place(OutPlace::Native { .. }) => None,
         }
     }
 
@@ -262,6 +295,11 @@ pub fn build(
 
     // R102, R059: agencies and derived routes.
     let mut agencies: BTreeMap<(u32, Box<str>), AgencyId> = BTreeMap::new();
+    let timezone: Box<str> = t
+        .agencies
+        .iter()
+        .next()
+        .map_or_else(|| "Europe/Prague".into(), |(_, a)| a.timezone.clone());
     let mut derived = vec![None; authority.derived_routes.len()];
     for &index in &used_derived {
         let route = &authority.derived_routes[index as usize];
@@ -278,15 +316,27 @@ pub fn build(
                     .iter()
                     .find(|a| a.agency_id.as_deref().unwrap_or("") == &*agency_key)
                     .or(source.feed.agencies.first());
+                let id = overlay::agency(source.source_id(), &agency_key);
+                if let Some(stated) = row.and_then(|a| a.agency_timezone.as_deref())
+                    && !CZECH_TIME.contains(&stated)
+                {
+                    diagnostics.push(
+                        Diagnostic::new(
+                            "overlay_agency_timezone",
+                            Severity::Warning,
+                            id.to_string(),
+                            format!("Times of an agency in {stated} are published in {timezone}"),
+                        )
+                        .rule(OVL_R144),
+                    );
+                }
                 let added = b.add_agency(
                     OVL_R102,
                     Agency {
-                        id: overlay::agency(source.source_id(), &agency_key),
+                        id,
                         name: row.and_then(|a| a.agency_name.clone()).unwrap_or_default(),
                         url: row.and_then(|a| a.agency_url.clone()),
-                        timezone: row
-                            .and_then(|a| a.agency_timezone.clone())
-                            .unwrap_or_else(|| "Europe/Prague".into()),
+                        timezone: timezone.clone(),
                         language: row.and_then(|a| a.agency_lang.clone()),
                         phone: row.and_then(|a| a.agency_phone.clone()),
                         fare_url: row.and_then(|a| a.agency_fare_url.clone()),
@@ -377,8 +427,42 @@ pub fn build(
     let mut handles = Handles {
         native,
         posts: vec![None; stops.posts.len()],
+        unspecified: HashMap::new(),
         derived,
     };
+    // R143.
+    let called: BTreeSet<PlaceId> = used_stops
+        .iter()
+        .filter_map(|stop| match stop {
+            OutStop::Place(OutPlace::Base(place)) => Some(*place),
+            _ => None,
+        })
+        .collect();
+    if !called.is_empty() {
+        for (id, point) in t.boarding_points.iter() {
+            if point.kind == BoardingPointKind::Unspecified && called.contains(&point.place) {
+                handles.unspecified.entry(point.place).or_insert(id);
+            }
+        }
+    }
+    for place in called {
+        handles.unspecified.entry(place).or_insert_with(|| {
+            b.add_boarding_point(
+                OVL_R143,
+                BoardingPoint {
+                    id: jdf::unspecified_point(&t.places[place].id),
+                    place,
+                    kind: BoardingPointKind::Unspecified,
+                    public_code: None,
+                    source_code: None,
+                    source_name: None,
+                    description: None,
+                    position: None,
+                    wheelchair_boarding: t.places[place].wheelchair_boarding,
+                },
+            )
+        });
+    }
     for (index, post) in stops.posts.iter().enumerate() {
         if !used_posts[index] {
             continue;

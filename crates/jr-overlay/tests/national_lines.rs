@@ -1,14 +1,18 @@
 //! A source without national lines (OVL-R137) that keys only its trips (OVL-R138), writes
 //! Czech stop names without diacritics (OVL-R139), publishes no route colours (OVL-R140), writes
-//! stop names unlike the Czech comma style (OVL-R141) and names terminals its own way (OVL-R142):
-//! DELFI's shape, on small timetables.
+//! stop names unlike the Czech comma style (OVL-R141) and names terminals its own way (OVL-R142),
+//! calls at places instead of posts (OVL-R143) and runs under foreign agencies (OVL-R144): DELFI's
+//! shape, on small timetables.
 
 mod support;
 
 use jr_formats::geodata::synonyms;
 use jr_geo::towns::TownPositions;
 use jr_model::edit::Precedence;
-use jr_model::timetable::{BindingMethod, CoordSource, Entity, Mode};
+use jr_model::identity::jdf;
+use jr_model::timetable::{
+    BindingMethod, BoardingPoint, BoardingPointKind, CoordSource, Entity, Mode, Tristate,
+};
 use jr_model::{Coord, Diagnostics, Timetable};
 use jr_overlay::profile::{BaseProfile, SourceProfile};
 use jr_overlay::{Overlaid, OverlayInput, SourceInput};
@@ -28,6 +32,16 @@ fn applied(
     feed: jr_formats::gtfs::Feed,
     towns: Option<&TownPositions>,
 ) -> (Timetable, Overlaid) {
+    applied_with(base, profile, feed, towns, &mut Diagnostics::new())
+}
+
+fn applied_with(
+    base: &Timetable,
+    profile: &SourceProfile,
+    feed: jr_formats::gtfs::Feed,
+    towns: Option<&TownPositions>,
+    diagnostics: &mut Diagnostics,
+) -> (Timetable, Overlaid) {
     let base_profile = BaseProfile::road().unwrap();
     let synonyms: Vec<synonyms::Line> = synonym_lines();
     let overlaid = jr_overlay::overlay(
@@ -43,7 +57,7 @@ fn applied(
             synonyms: &synonyms,
             towns,
         },
-        &mut Diagnostics::new(),
+        diagnostics,
     )
     .unwrap();
     let mut result = base.clone();
@@ -315,6 +329,96 @@ fn ovl_r142_an_added_trip_shows_its_terminal_as_the_national_timetable_does() {
             ("Gama,Nadrazi".to_owned(), some("Gama")),
         ]
     );
+}
+
+#[test]
+fn ovl_r143_an_added_call_at_a_base_place_boards_at_its_unspecified_point() {
+    // National calls without a post use Alfa's point; Beta has none; Gama is the source's own.
+    let mut base = Base::new();
+    let places = four_places(&mut base);
+    base.serve(&places[..2]);
+    let known = base.t.boarding_points.push(BoardingPoint {
+        id: jdf::unspecified_point(&base.t.places[places[0]].id),
+        place: places[0],
+        kind: BoardingPointKind::Unspecified,
+        public_code: None,
+        source_code: None,
+        source_name: None,
+        description: None,
+        position: None,
+        wheelchair_boarding: Tristate::Unknown,
+    });
+    let profile = delfi_like();
+    let feed = trip_feed(
+        &profile,
+        &[("r", "7", 3)],
+        &[("r", "s", "")],
+        &[
+            ("s", "a", "10:00"),
+            ("s", "b", "10:05"),
+            ("s", "c", "10:10"),
+        ],
+        "",
+    );
+    let (t, _) = applied(&base.t, &profile, feed, None);
+    let (_, trip) = t
+        .trips
+        .iter()
+        .find(|(_, trip)| trip.id.as_str().starts_with("overlay:test-gtfs:trip:"))
+        .unwrap();
+    let points: Vec<Option<&str>> = trip
+        .calls
+        .iter()
+        .map(|call| {
+            call.boarding_point.map(|id| {
+                assert_eq!(t.boarding_points[id].place, call.place);
+                t.boarding_points[id].id.as_str()
+            })
+        })
+        .collect();
+    assert_eq!(trip.calls[0].boarding_point, Some(known));
+    assert_eq!(
+        points,
+        [
+            Some("jdf:stop:1:unspecified"),
+            Some("jdf:stop:2:unspecified"),
+            None
+        ]
+    );
+}
+
+#[test]
+fn ovl_r144_an_added_agency_takes_the_bases_timezone() {
+    let mut base = Base::new();
+    let places = four_places(&mut base);
+    base.serve(&places);
+    let profile = delfi_like();
+    // Berlin keeps Czech time; London does not, which is said.
+    for (zone, warnings) in [("Europe/Berlin", 0), ("Europe/London", 1)] {
+        let mut feed = trip_feed(
+            &profile,
+            &[("r", "7", 3)],
+            &[("r", "s", "")],
+            &[("s", "a", "10:00"), ("s", "b", "10:05")],
+            "",
+        );
+        feed.agencies[0].agency_timezone = Some(zone.into());
+        let mut diagnostics = Diagnostics::new();
+        let (t, _) = applied_with(&base.t, &profile, feed, None, &mut diagnostics);
+        assert_eq!(t.agencies.len(), 2);
+        assert!(
+            t.agencies
+                .iter()
+                .all(|(_, a)| &*a.timezone == "Europe/Prague")
+        );
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| &*d.code == "overlay_agency_timezone")
+                .count(),
+            warnings
+        );
+    }
 }
 
 /// Base line `5`: Petrovice,konečná and Tisá,škola 1 km apart, one trip daily.
