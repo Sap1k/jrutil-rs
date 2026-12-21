@@ -2,7 +2,7 @@
 
 use super::Parser;
 use crate::czptt::cursor::Element;
-use crate::czptt::{CzpttError, Location, Subsidiary, Timing, datetime};
+use crate::czptt::{CzpttError, ForeignEnd, Location, Subsidiary, Timing, datetime};
 
 const COUNTRY: &str = "Location/CountryCodeISO";
 const PRIMARY_CODE: &str = "Location/LocationPrimaryCode";
@@ -75,6 +75,22 @@ impl Parser<'_> {
             activities,
             parameters,
         })
+    }
+
+    /// A foreign end in the header, written as a `Location`.
+    pub(super) fn foreign_end(
+        &mut self,
+        element: &Element<'_>,
+    ) -> Result<Option<ForeignEnd>, CzpttError> {
+        let place = self.place(element)?;
+        Ok(place
+            .country
+            .flatten()
+            .zip(place.primary_code.flatten())
+            .map(|(country, primary_code)| ForeignEnd {
+                country,
+                primary_code,
+            }))
     }
 
     fn place(&mut self, element: &Element<'_>) -> Result<Place, CzpttError> {

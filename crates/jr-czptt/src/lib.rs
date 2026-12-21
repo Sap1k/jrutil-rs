@@ -11,6 +11,7 @@ pub mod path;
 pub mod policy;
 
 mod assemble;
+mod foreign_end;
 mod merge;
 mod normalize;
 mod notes;
@@ -151,6 +152,7 @@ pub const RULES: &[Rule] = &[
     assemble::R121,
     assemble::R122,
     merge::R116,
+    foreign_end::R126,
     segment::R117,
     assemble::R118,
 ];
@@ -217,7 +219,8 @@ pub fn paths(
             source,
         })?;
     let ordered = order::order(messages, policy, diagnostics)?;
-    let merged = merge::merge(ordered, horizon, extend_days > 0, policy, diagnostics);
+    let mut merged = merge::merge(ordered, horizon, extend_days > 0, policy, diagnostics);
+    foreign_end::complete(&mut merged.surviving, policy, diagnostics);
 
     // R026: `surviving` is in PA order; each path reports into its own sink and the sinks are
     // appended in that order, so neither output nor diagnostics depend on scheduling.

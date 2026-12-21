@@ -136,6 +136,7 @@ impl<'a> Parser<'a> {
         let mut identifiers = Vec::new();
         let mut related = Vec::new();
         let mut creation = None;
+        let (mut foreign_origin, mut foreign_destination) = (None, None);
         let mut calendar = None;
         let mut locations = Vec::new();
         let mut parameters = Vec::new();
@@ -160,6 +161,19 @@ impl<'a> Parser<'a> {
                 "CZPTTCreation" => {
                     let value = self.timestamp(&child, "CZPTTCreation")?;
                     self.once(&mut creation, value, "CZPTTCreation")?;
+                }
+                "CZPTTHeader" => {
+                    while let Some(item) = self.cursor.child(&child)? {
+                        match item.name() {
+                            "CZForeignOriginLocation" => {
+                                foreign_origin = self.foreign_end(&item)?;
+                            }
+                            "CZForeignDestinationLocation" => {
+                                foreign_destination = self.foreign_end(&item)?;
+                            }
+                            _ => self.cursor.skip(&item)?,
+                        }
+                    }
                 }
                 "CZPTTInformation" => {
                     while let Some(item) = self.cursor.child(&child)? {
@@ -193,6 +207,8 @@ impl<'a> Parser<'a> {
             identifiers,
             related,
             creation: creation.ok_or_else(|| self.missing("CZPTTCreation"))?,
+            foreign_origin,
+            foreign_destination,
             calendar: calendar.ok_or_else(|| self.missing("CZPTTInformation/PlannedCalendar"))?,
             locations,
             parameters,

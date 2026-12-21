@@ -80,12 +80,26 @@ pub struct TimetableMessage {
     pub related: Vec<Identifier>,
     /// `CZPTTCreation`.
     pub creation: Timestamp,
+    /// `CZPTTHeader/CZForeignOriginLocation`: where the train starts, off SŽ's network.
+    pub foreign_origin: Option<ForeignEnd>,
+    /// `CZPTTHeader/CZForeignDestinationLocation`: where the train ends, off SŽ's network.
+    pub foreign_destination: Option<ForeignEnd>,
     /// `CZPTTInformation/PlannedCalendar`.
     pub calendar: Calendar,
     /// `CZPTTInformation/CZPTTLocation`, in order.
     pub locations: Vec<Location>,
     /// Root-level `NetworkSpecificParameter`s, in order.
     pub parameters: Vec<Parameter>,
+}
+
+/// An end of the train off SŽ's network (abroad, or on another Czech railway) as the header names
+/// it. The path's locations need not reach it; one without a country or a code reads as absent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForeignEnd {
+    /// `CountryCodeISO`.
+    pub country: Box<str>,
+    /// `LocationPrimaryCode`.
+    pub primary_code: Box<str>,
 }
 
 /// `CZCanceledPTTMessage`.
@@ -122,6 +136,12 @@ pub struct Location {
     pub activities: Vec<Box<str>>,
     /// Location-level `NetworkSpecificParameter`s, in order.
     pub parameters: Vec<Parameter>,
+}
+
+impl Location {
+    pub fn train_number(&self) -> Option<&str> {
+        self.operational_train_number.as_deref()
+    }
 }
 
 /// `LocationSubsidiaryIdentification`.

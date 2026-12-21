@@ -53,6 +53,17 @@ fn timetable_with_subsidiaries_and_day_offset() {
     assert_eq!(&*message.calendar.bitmap, "1");
     assert!(message.parameters.is_empty());
 
+    let end = |end: &Option<czptt::ForeignEnd>| {
+        let end = end.as_ref().expect("in the header");
+        (end.country.to_string(), end.primary_code.to_string())
+    };
+    assert_eq!(
+        (
+            end(&message.foreign_origin),
+            end(&message.foreign_destination)
+        ),
+        (("CZ".into(), "74462".into()), ("CZ".into(), "00701".into()))
+    );
     // CZPTTHeader carries location-like elements; they are not locations.
     assert_eq!(message.locations.len(), 7);
     let first = &message.locations[0];

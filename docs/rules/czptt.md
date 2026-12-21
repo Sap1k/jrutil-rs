@@ -2366,6 +2366,27 @@ zone memberships (with calendar), transfers as trip-to-trip facts, per-entity di
   passengers to (`assigned_stop_id`), without parsing IDs (AGENTS rule 6).
 - **Constants:** contract 5.6 namespace `sr70:board`.
 
+#### CZPTT-R126 — A path short of its header's foreign end
+- **What:** the header names the train's foreign origin and destination (`CZForeignOriginLocation`,
+  `CZForeignDestinationLocation`, by country and code). When none of a path's locations is there,
+  the path is completed from another surviving path that, under the operational train number of the
+  path's last call, makes a passenger call at the same place with the same arrival (day offset
+  included) and a later one at the destination: its locations from that call to the destination
+  follow the path's own. For an origin the same holds mirrored: the path's first call, its
+  departure, and the locations before it. The call at the join gains the time it lacked and keeps
+  the path's own track; the destination keeps its arrival only, the origin its departure. The
+  path's days, identifiers, notes and zones are its own. When several paths qualify and their
+  passenger calls differ, none is used. Runs before R027.
+- **Where:** `jr-czptt` `foreign_end.rs`.
+- **Why:** SŽ writes some versions of a train only to the first station abroad. On 46 closure
+  Mondays of GVD 2027 trains 5444, 5446, 5448 and 5450 (Rumburk – Bad Schandau) end at Sebnitz,
+  while their everyday versions have the calls on to Bad Schandau, at the times the carrier prints
+  for the closure. Those four are every case in GVD 2027 (measured 2026-12-21 on all 20,395
+  messages); the other 609 ends the paths do not reach (Hohenau – Wien) are in no version, or in
+  one at another time. The header alone gives no times, so nothing is guessed.
+- **Constants:** none (the passenger activity of R029, the qualifiers of R027).
+- **Diagnostic:** `czptt_foreign_end_completed` (info), `czptt_foreign_end_ambiguous` (warning).
+
 #### Dropped by the rewrite
 - **CZPTT-R048** (edge timing copied across a shared point): dropped: unreachable since parts are
   cut from passenger calls. Adjacent parts share one boundary call, so one side cannot be timed

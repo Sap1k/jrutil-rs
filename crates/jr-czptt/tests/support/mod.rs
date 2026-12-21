@@ -138,6 +138,8 @@ pub fn timetable(locations: Vec<Location>) -> TimetableMessage {
         ],
         related: Vec::new(),
         creation: stamp("2025-12-01T00:00:00"),
+        foreign_origin: None,
+        foreign_destination: None,
         calendar: calendar(date(2025, 12, 14), Some(date(2025, 12, 14)), "1"),
         locations,
         parameters: Vec::new(),
