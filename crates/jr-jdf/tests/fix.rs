@@ -181,6 +181,49 @@ fn jdf_r047_checked_exact_match_wins_over_an_osm_exact_match() {
     assert_eq!(&*location.source, "external:manual");
 }
 
+/// `n.` alone accounts for `nad`, so both names are exact for each other; each stop still takes
+/// its own row, and a name only written the other way is still placed.
+#[test]
+fn jdf_r047_a_name_repeating_words_alike_comes_first() {
+    let station = row(
+        "Dvůr Králové n.L.,žel.st.",
+        50.414,
+        15.7977,
+        Some("TU"),
+        Some("CZ"),
+    );
+    let above = row(
+        "Dvůr Králové nad Labem,nad žel.st.",
+        50.4147,
+        15.793,
+        Some("TU"),
+        Some("CZ"),
+    );
+    let place = |name: &str, rows: Vec<_>| {
+        let evidence = evidence(rows);
+        let stops = vec![
+            located(
+                stop(1, "Dvůr Králové n.L.", Some(name), None),
+                Some("TU"),
+                Some("CZ"),
+            ),
+            stop(2, "Nowhere", Some("at all"), None),
+        ];
+        let batch = batch("b", stops, &[(1, vec![at(1, 0), at(2, 5)])]);
+        let fixed = fix(batch, &evidence).0.unwrap();
+        let coord = stop_at(&fixed, 1).location.as_ref().unwrap().coord;
+        (coord, fixed.post_candidates.len())
+    };
+    let both = || vec![station.clone(), above.clone()];
+    assert_eq!(place("žel.st.", both()), (Coord::new(15.7977, 50.414), 1));
+    assert_eq!(
+        place("nad žel.st.", both()),
+        (Coord::new(15.793, 50.4147), 1)
+    );
+    let only = vec![above.clone()];
+    assert_eq!(place("žel.st.", only), (Coord::new(15.793, 50.4147), 1));
+}
+
 #[test]
 fn jdf_r007_gapfill_catalogue_positions_are_reviewed_corrections() {
     let (evidence, _) = evidence_with(

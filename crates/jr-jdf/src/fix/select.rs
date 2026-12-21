@@ -166,16 +166,33 @@ fn valid_group(evidence: &Evidence, policy: &Policy, group: Vec<u32>) -> Option<
     (plane::radius_m(&points) < policy.file.matching.max_group_radius_m).then_some(group)
 }
 
+/// R047: the entries whose names repeat words as the stop's does, or all when none do.
+/// `candidates` are in entry order (R041).
+pub(crate) fn alike_first(candidates: &[Candidate], entries: Vec<u32>) -> Vec<u32> {
+    let alike: Vec<u32> = entries
+        .iter()
+        .copied()
+        .filter(|entry| {
+            candidates
+                .binary_search_by_key(entry, |candidate| candidate.entry)
+                .is_ok_and(|at| candidates[at].repeats_alike)
+        })
+        .collect();
+    if alike.is_empty() { entries } else { alike }
+}
+
 /// R047, R048: the checked group, else the OSM group.
 pub(crate) fn select_group(
     evidence: &Evidence,
     policy: &Policy,
+    candidates: &[Candidate],
     accepted: &[u32],
 ) -> Option<Vec<u32>> {
     let (checked, osm): (Vec<u32>, Vec<u32>) = accepted
         .iter()
         .partition(|&&entry| evidence.entries[entry as usize].class.is_checked());
-    valid_group(evidence, policy, checked).or_else(|| valid_group(evidence, policy, osm))
+    valid_group(evidence, policy, alike_first(candidates, checked))
+        .or_else(|| valid_group(evidence, policy, alike_first(candidates, osm)))
 }
 
 /// R082: the reviewed gap-fill rows among a stop's exact candidates, when the stop's country and
@@ -195,7 +212,8 @@ pub(crate) fn reviewed_match(
         .into_iter()
         .filter(|&entry| evidence.entries[entry as usize].class == SourceClass::Gapfill)
         .collect();
-    valid_group(evidence, policy, reviewed).map(|group| make_match(evidence, group))
+    valid_group(evidence, policy, alike_first(candidates, reviewed))
+        .map(|group| make_match(evidence, group))
 }
 
 /// R049: position, first entry, sources.
@@ -236,8 +254,8 @@ pub(crate) fn top_match(
         .filter(|c| c.quality.is_exact())
         .map(|c| c.entry);
     let accepted = exact_matches(evidence, policy, stop, exact, counters);
-    let matched =
-        select_group(evidence, policy, &accepted).map(|group| make_match(evidence, group));
+    let matched = select_group(evidence, policy, candidates, &accepted)
+        .map(|group| make_match(evidence, group));
     let ambiguous = matched.is_none() && !accepted.is_empty();
     (matched, ambiguous)
 }

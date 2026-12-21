@@ -1078,7 +1078,10 @@ Hard-coded in `CzRegions.townSynonyms` (R054) and `JdfFixups.mhdTownsJoined` (R0
   of the query tokens) / (number of candidate tokens), `float32`. A match is *exact* iff score =
   `1.0f`. With R041 this means: every query token is in the candidate (via the candidate's
   synonyms) and every candidate token has a synonym-related query token; order and repetition
-  are ignored. A separate predicate `checkExactMatch(a, b)` requires equal length and, position by
+  are ignored. The one exception: when both names repeat a word and have no repeated word in
+  common, the candidate's repeats do not count as matched, so `Zámostí-Blata,Zámostí` is not
+  exact for `Zámostí-Blata,Blata` (12 pairs of such villages were each placed halfway to the
+  other). A separate predicate `checkExactMatch(a, b)` requires equal length and, position by
   position, equal expansion sets (order matters); it is used by the MHD rules (R056,
   R058).
 - **Where:** `StopMatcher.nameSimilarity`, `checkExactMatch`; `JdfFixups.exactMatches` 207.
@@ -1147,7 +1150,11 @@ Hard-coded in `CzRegions.townSynonyms` (R054) and `JdfFixups.mhdTownsJoined` (R0
 #### JDF-R047 — Checked catalogues before OSM
 - **What:** exact candidates after R043–R046 are split into checked (source not `osm:`) and OSM.
   The checked set is tried first with R048; if it yields no group (empty or ambiguous), the OSM
-  set is tried. The two are never mixed.
+  set is tried. The two are never mixed. Within each set, the candidates whose names repeat words
+  as often as the stop's name does are used when there are any, a synonym counting as a repeat
+  (`n.` … `nad`); the other exact candidates only when there are none. Post candidates (R066) are
+  narrowed the same way. Exactness (R042) counts no word twice, so without this
+  `Dvůr Králové n.L.,žel.st.` and `Dvůr Králové n.L.,nad žel.st.` shared one averaged position.
 - **Where:** `JdfFixups.selectedExactMatches` 297–313.
 - **Why:** comment: "Checked catalogues get the first chance, but an ambiguous checked set must
   not suppress an otherwise usable OSM fallback."

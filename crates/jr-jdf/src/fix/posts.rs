@@ -8,7 +8,7 @@ use jr_model::geo::distance_m;
 use super::evidence::Evidence;
 use super::names::WorkStop;
 use super::policy::Policy;
-use super::select::{Counters, exact_matches, make_match, select_group};
+use super::select::{Counters, alike_first, exact_matches, make_match, select_group};
 use crate::fixed::PostCandidate;
 
 /// R066, R067: the candidates of one stop, distinct by observation and sorted by it.
@@ -27,7 +27,7 @@ pub(crate) fn candidates(
     };
     let mut ignored = Counters::default();
     let accepted = exact_matches(evidence, policy, stop.locality(), exact(), &mut ignored);
-    let Some(group) = select_group(evidence, policy, &accepted) else {
+    let Some(group) = select_group(evidence, policy, candidates, &accepted) else {
         return Vec::new();
     };
     let countries: BTreeSet<&str> = group
@@ -36,7 +36,7 @@ pub(crate) fn candidates(
         .collect();
     let centre = make_match(evidence, group).coord;
     let mut seen = BTreeSet::new();
-    let mut out: Vec<PostCandidate> = accepted
+    let mut out: Vec<PostCandidate> = alike_first(candidates, accepted)
         .into_iter()
         .filter_map(|entry| {
             let entry = &evidence.entries[entry as usize];

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use jr_model::Rule;
 use rayon::prelude::*;
 
-use crate::names::{Analyzer, NameMatch};
+use crate::names::{Analyzer, NameMatch, foreign_repeats};
 
 /// A candidate is retrieved when every token of the query (as written, not expanded) is one of
 /// the words the candidate is found by: its tokens with their expansions (R040). A query
@@ -31,6 +31,10 @@ pub const RULES: &[Rule] = &[JDF_R041];
 pub struct Candidate {
     pub entry: u32,
     pub quality: NameMatch,
+    /// R041: the name repeats a word as often as the query does, a synonym counting as a repeat:
+    /// not `Dvůr Králové n.L.,nad žel.st.` for `Dvůr Králové n.L.,žel.st.`, whose `n.` alone
+    /// accounts for the second `nad`.
+    pub repeats_alike: bool,
 }
 
 /// The index. Built once, queried from any number of threads.
@@ -146,6 +150,7 @@ impl StopIndex {
             .collect();
         query_words.sort_unstable();
         query_words.dedup();
+        let query_repeats = self.repeats(&query_terms);
         let mut related: HashMap<u32, bool> = HashMap::new();
         entries
             .into_iter()
@@ -161,12 +166,19 @@ impl StopIndex {
                         })
                     })
                     .count();
+                let foreign = foreign_repeats(&query_terms, tokens, |query, candidate| {
+                    let query = &self.expansions[query as usize];
+                    self.expansions[candidate as usize]
+                        .iter()
+                        .any(|word| query.binary_search(word).is_ok())
+                });
                 Candidate {
                     entry,
                     quality: NameMatch {
-                        matched: matched as u32,
+                        matched: matched.saturating_sub(foreign) as u32,
                         tokens: tokens.len() as u32,
                     },
+                    repeats_alike: self.repeats(tokens) == query_repeats,
                 }
             })
             .collect()
@@ -179,6 +191,17 @@ impl StopIndex {
             .filter(|candidate| candidate.quality.is_exact())
             .map(|candidate| candidate.entry)
             .collect()
+    }
+
+    /// How many of the tokens an earlier one already says, as written or as its synonym.
+    fn repeats(&self, tokens: &[u32]) -> usize {
+        let said = |&(at, token): &(usize, &u32)| {
+            let words = &self.expansions[*token as usize];
+            tokens[..at]
+                .iter()
+                .any(|earlier| words.binary_search(earlier).is_ok())
+        };
+        tokens.iter().enumerate().filter(said).count()
     }
 
     fn entry_tokens(&self, entry: u32) -> &[u32] {

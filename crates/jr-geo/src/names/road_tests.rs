@@ -45,6 +45,26 @@ fn jdf_r042_exact_means_every_candidate_token_is_accounted_for() {
     assert!(quality("Dolní Jiřetín,rozc.", "Dolní Jiřetín,rozcestí").is_exact());
     let half = quality("Hostivice", "Hostivice-Sadová");
     assert_eq!((half.matched, half.tokens, half.score()), (1, 2, 0.5));
+    // Repeats of different words tell the villages of a municipality apart.
+    assert!(quality("Zámostí-Blata,Blata", "Zámostí-Blata, Blata").is_exact());
+    let other = quality("Zámostí-Blata,Zámostí", "Zámostí-Blata,Blata");
+    assert_eq!((other.matched, other.tokens), (2, 3));
+    assert!(
+        !quality(
+            "Bílovice-Lutotín,Bílovice,rozc.",
+            "Bílovice-Lutotín,Lutotín,rozc."
+        )
+        .is_exact()
+    );
+    // A repeat only one name has says nothing, and neither do two names sharing one.
+    assert!(quality("Zámostí-Blata,Blata", "Zámostí-Blata").is_exact());
+    assert!(
+        quality(
+            "Ústí n.L.,Ústí n.L.,sever",
+            "Ústí nad Labem,sever,Ústí,sever"
+        )
+        .is_exact()
+    );
     // Order and repetition are ignored by the score, not by the sequence predicate.
     assert!(quality("Dejvice Praha", "Praha-Dejvice").is_exact());
     let sequence = |left: &str, right: &str| {

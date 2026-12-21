@@ -32,6 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use jr_model::Rule;
 use serde::Deserialize;
 
+pub(crate) use analyzer::foreign_repeats;
 pub use analyzer::{Analyzer, NameMatch};
 pub use profile::{Case, Profile, SynonymUse, WordCharacters};
 pub use rank::{HeadsignReason, HeadsignTables, RankTables, StopNameRanker};
@@ -131,7 +132,9 @@ pub const JDF_R040: Rule = Rule {
 /// position by position by their expansions.
 ///
 /// A stop name must be accounted for in full by the timetable's name before it positions the
-/// stop: `Hostivice` must not take the place of `Hostivice-Sadová`.
+/// stop: `Hostivice` must not take the place of `Hostivice-Sadová`. Order and repetition are
+/// ignored, except that names repeating different words are different villages of one
+/// municipality: `Zámostí-Blata,Zámostí` is not `Zámostí-Blata,Blata`.
 pub const JDF_R042: Rule = Rule {
     id: "JDF-R042",
     summary: "a candidate is exact when every one of its tokens is related to a query token",

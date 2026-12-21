@@ -119,7 +119,8 @@ impl Analyzer {
     }
 
     /// JDF-R042: how many tokens of `candidate` (repeats counted) have an expansion sharing a
-    /// word with the union of the expansions of the `query` tokens. Order is ignored.
+    /// word with the union of the expansions of the `query` tokens, less [`foreign_repeats`].
+    /// Order is ignored.
     pub fn name_match<Q: AsRef<str>, C: AsRef<str>>(
         &self,
         query: &[Q],
@@ -139,6 +140,15 @@ impl Analyzer {
                     .any(|word| query_words.binary_search(word).is_ok())
             })
             .count();
+        let query: Vec<&str> = query.iter().map(AsRef::as_ref).collect();
+        let words: Vec<&str> = candidate.iter().map(AsRef::as_ref).collect();
+        let foreign = foreign_repeats(&query, &words, |query, candidate| {
+            let query = self.expansion(query);
+            self.expansion(candidate)
+                .iter()
+                .any(|word| query.contains(word))
+        });
+        let matched = matched.saturating_sub(foreign);
         NameMatch {
             matched: u32::try_from(matched).unwrap_or(u32::MAX),
             tokens: u32::try_from(candidate.len()).unwrap_or(u32::MAX),
@@ -153,4 +163,39 @@ impl Analyzer {
                 self.expansion(left.as_ref()) == self.expansion(right.as_ref())
             })
     }
+}
+
+/// JDF-R042: the candidate's repeats that the query does not account for. Repetition is ignored
+/// unless both names repeat a word and have no repeated word in common: a municipality of two
+/// villages names each by saying it again, so `Zámostí-Blata,Zámostí` is not `Zámostí-Blata,Blata`
+/// though their words are the same.
+pub(crate) fn foreign_repeats<T: Copy + PartialEq>(
+    query: &[T],
+    candidate: &[T],
+    related: impl Fn(T, T) -> bool,
+) -> usize {
+    let said_again = repeated(query);
+    if said_again.is_empty() {
+        return 0;
+    }
+    let repeats = repeated(candidate);
+    if repeats
+        .iter()
+        .any(|&repeat| said_again.iter().any(|&word| related(word, repeat)))
+    {
+        0
+    } else {
+        repeats.len()
+    }
+}
+
+/// The words said more than once, each once.
+fn repeated<T: Copy + PartialEq>(tokens: &[T]) -> Vec<T> {
+    let mut words = Vec::new();
+    for (at, token) in tokens.iter().enumerate() {
+        if tokens[..at].contains(token) && !words.contains(token) {
+            words.push(*token);
+        }
+    }
+    words
 }

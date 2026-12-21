@@ -53,6 +53,46 @@ fn jdf_r041_query_tokens_are_found_through_the_candidates_synonyms() {
     assert_eq!(entries(&index, "obecní úřad"), [(3, 1, 2), (4, 2, 2)]);
 }
 
+/// Averaging both put each village halfway to the other.
+#[test]
+fn jdf_r042_villages_of_one_municipality_do_not_find_each_other() {
+    let index = StopIndex::new(
+        matching(),
+        &[
+            "Zámostí-Blata,Blata",
+            "Zámostí-Blata, Zámostí",
+            "Zámostí-Blata,Blata",
+        ],
+    );
+    assert_eq!(index.exact("Zámostí-Blata,Blata"), [0, 2]);
+    assert_eq!(index.exact("Zámostí-Blata,Zámostí"), [1]);
+    assert_eq!(entries(&index, "Zámostí-Blata,Zámostí")[0], (0, 2, 3));
+}
+
+#[test]
+fn jdf_r041_repeats_count_a_synonym_as_a_repeat() {
+    let index = StopIndex::new(
+        matching(),
+        &[
+            "Dvůr Králové n.L.,žel.st.",
+            "Dvůr Králové nad Labem,žel.st.",
+            "Dvůr Králové n.L.,nad žel.st.",
+        ],
+    );
+    let alike = |name: &str| -> Vec<(u32, bool)> {
+        index
+            .candidates(name)
+            .iter()
+            .filter(|candidate| candidate.quality.is_exact())
+            .map(|candidate| (candidate.entry, candidate.repeats_alike))
+            .collect()
+    };
+    let station = [(0, true), (1, true), (2, false)];
+    assert_eq!(alike("Dvůr Králové n.L.,žel.st."), station);
+    let above = alike("Dvůr Králové n.L.,nad žel.st.");
+    assert!(above.contains(&(0, false)) && above.contains(&(2, true)));
+}
+
 #[test]
 fn jdf_r054_town_names_resolve_before_the_municipality_lookup() {
     let synonyms = town_synonyms();

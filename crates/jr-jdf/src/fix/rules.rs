@@ -191,8 +191,12 @@ pub const R046: Rule = Rule {
 
 /// Catalogue candidates are tried first; OSM candidates only when they give no group.
 ///
+/// Within either, the names that repeat words as often as the stop's own come before the others,
+/// a synonym counting as a repeat.
+///
 /// Reviewed catalogues are more reliable, but an ambiguous catalogue set must not hide a usable
-/// OSM group.
+/// OSM group. Exactness (R042) counts no word twice, so `Dvůr Králové n.L.,žel.st.` also accepts
+/// `Dvůr Králové n.L.,nad žel.st.`, another stop 350 m away.
 pub const R047: Rule = Rule {
     id: "JDF-R047",
     summary: "catalogue candidates before OSM candidates, never mixed",
