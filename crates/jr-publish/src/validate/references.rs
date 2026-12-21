@@ -7,7 +7,9 @@ use rayon::prelude::*;
 use super::keys::Keys;
 use super::structure::Tables;
 use super::{Findings, code, relation_file};
-use crate::contract::{Contract, FEED_PREFIXES, FieldType, ForeignKey, RelationSpec};
+use jr_model::Feed;
+
+use crate::contract::{Contract, FieldType, ForeignKey, RelationSpec};
 use crate::table::{Column, Table};
 
 /// Columns these checks read beyond keys and enumerations.
@@ -192,7 +194,11 @@ fn feed_prefixes(findings: &mut Findings, relation: &RelationSpec, table: &Table
     let valid: Vec<bool> = values
         .pool()
         .iter()
-        .map(|value| FEED_PREFIXES.iter().any(|prefix| value.starts_with(prefix)))
+        .map(|value| {
+            [Feed::Jdf, Feed::Czptt]
+                .iter()
+                .any(|feed| feed.issues(value))
+        })
         .collect();
     let result = count_rows(
         values.len(),

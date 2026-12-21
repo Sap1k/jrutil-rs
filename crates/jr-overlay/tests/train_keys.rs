@@ -122,7 +122,7 @@ fn ovl_r132_train_trip_ids_key_the_national_trains_of_their_course() {
         .filter(|key| key.namespace != Namespace::CZPTT_TRAIN_NUMBER)
         .filter(|key| key.namespace != Namespace::CIS_LINE)
         .map(|key| {
-            assert_eq!(key.namespace.as_str(), "test:gtfs_trip_line_course");
+            assert_eq!(key.namespace.as_str(), "pid:gtfs_trip_line_course");
             assert_eq!(key.binding, BindingMethod::OperatorCrosswalk);
             let Entity::Trip(trip) = key.entity else {
                 panic!("{key:?}")

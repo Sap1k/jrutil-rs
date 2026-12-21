@@ -5,7 +5,7 @@ use jr_formats::gtfs::{self, Feed, Options};
 use jr_geo::towns::TownPositions;
 use jr_model::edit::Precedence;
 use jr_model::timetable::{CoordSource, Mode, Trip};
-use jr_model::{DateSet, Diagnostics, PlaceId, Timetable, TripId};
+use jr_model::{DateSet, Diagnostics, PlaceId, PublicId, Timetable, TripId};
 use jr_overlay::through_run::{self, Policy, Run, Summary, ThroughRunInput};
 
 use super::*;
@@ -199,6 +199,13 @@ pub fn trip<'t>(t: &'t Timetable, id: &str) -> &'t Trip {
         .iter()
         .find(|trip| trip.id.as_str() == id)
         .unwrap_or_else(|| panic!("no trip {id}"))
+}
+
+/// The foreign part joined to national part `part`, where the trip has one.
+pub fn foreign_part(part: &PublicId) -> PublicId {
+    let trip = part.as_str().strip_suffix(":through").expect("a part");
+    let trip = jr_model::identity::overlay::registered_place(trip);
+    jr_model::identity::through_run::trip(&trip, "360", None)
 }
 
 pub fn names(t: &Timetable, trip: &Trip) -> Vec<String> {

@@ -9,6 +9,7 @@
 
 mod additions;
 mod batch;
+mod blocks;
 mod capability;
 mod claims;
 mod headsign;
@@ -38,6 +39,7 @@ pub const RULES: &[&[Rule]] = &[
     slices::RULES,
     headsign::RULES,
     additions::RULES,
+    blocks::RULES,
     batch::RULES,
     transfers::RULES,
     keys::RULES,
@@ -65,8 +67,22 @@ pub fn project(
     let selections = selection::selections(prepared, matches, &stops);
     let resolved = claims::resolve(prepared, authority, matches, &selections, diagnostics);
     let mut headsigns = headsign::Headsigns::new(prepared, authority);
-    let plans = slices::plan(prepared, authority, &resolved, &mut headsigns, diagnostics);
-    let added = additions::plan(prepared, authority, &resolved, &mut headsigns, diagnostics);
+    let plans = slices::plan(
+        prepared,
+        authority,
+        &resolved,
+        &stops,
+        &mut headsigns,
+        diagnostics,
+    );
+    let added = additions::plan(
+        prepared,
+        authority,
+        &resolved,
+        &stops,
+        &mut headsigns,
+        diagnostics,
+    );
     let built = batch::build(
         prepared,
         authority,

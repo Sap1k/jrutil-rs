@@ -27,12 +27,16 @@ Run from `tools/posts` with `uv run python training_table.py …`.
 
 import collections
 import math
+import re
 import sys
 from pathlib import Path
 
 import polars as pl
 import pyarrow.parquet as pq
 
+# What a regional feed states is named under its key namespace (OVL-R146, OVL-R147).
+REGIONAL = ("pid:", "ids-jmk:")
+STATED = re.compile(":(?:pid|ids-jmk):")
 CORRECT_METRES = 20.0
 AMBIGUOUS_METRES = 35.0
 ALIGNMENT_ERROR_METRES = 300.0
@@ -63,11 +67,11 @@ def truth(overlay):
     ).to_pydict()
     found, clashing = {}, set()
     for trip, sequence, post in zip(calls["trip_id"], calls["sequence"], calls["boarding_point_id"]):
-        if not post or not post.startswith("overlay:") or post not in position:
+        if not post or not post.startswith(REGIONAL) or post not in position:
             continue
         if not trip.startswith("jdf:trip:"):
             continue
-        key = (trip.split(":overlay:")[0], sequence)
+        key = (STATED.split(trip)[0], sequence)
         if found.setdefault(key, post) != post:
             clashing.add(key)
     for key in clashing:
@@ -142,7 +146,7 @@ def main():
             is_labelled[index] = True
             is_correct[index] = int(distance <= CORRECT_METRES)
             no_correct[index] = nearest > AMBIGUOUS_METRES
-            region[index] = label.split(":")[1]
+            region[index] = label.split(":")[0] + "-gtfs"
 
     # The shipped model's decisions as the baseline.
     baseline = decisions.select(

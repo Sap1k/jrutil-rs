@@ -3,7 +3,7 @@
 //! A [`PublicId`] is what a package publishes (`czptt:stop:CZ:53414`, `jdf:trip:…`). Nothing
 //! outside this module formats one, and nothing anywhere parses one: whatever a consumer needs
 //! from an ID (a train number, a part index) is a field next to it. Each feed's scheme is a
-//! submodule here, added with the compiler that uses it and documented in `docs/identity.md`.
+//! submodule here, documented with the rules of the compiler that uses it (`docs/rules/`).
 
 use std::borrow::Cow;
 use std::fmt;
@@ -27,6 +27,21 @@ impl Feed {
             Feed::Jdf => "jdf",
             Feed::Czptt => "czptt",
         }
+    }
+
+    /// The key namespaces of the feeds this one takes trips, stops, routes and agencies from;
+    /// what it takes is named under them ([`overlay`], [`native`]).
+    const fn sources(self) -> &'static [&'static str] {
+        match self {
+            Feed::Jdf => &["pid", "ids-jmk", "delfi"],
+            Feed::Czptt => &[],
+        }
+    }
+
+    /// Whether `id` starts as the IDs in this feed's package do.
+    pub fn issues(self, id: &str) -> bool {
+        id.split_once(':')
+            .is_some_and(|(start, _)| start == self.prefix() || self.sources().contains(&start))
     }
 }
 
@@ -111,6 +126,14 @@ impl PublicId {
     /// `<self>:<part>…`: an ID inside this one's namespace (a station's boarding point).
     fn child(&self, parts: &[&str]) -> Self {
         Self::build(self.as_str(), parts)
+    }
+
+    /// `<self>[:<variant>]`: one of several of its name.
+    fn variant(self, variant: Option<&str>) -> Self {
+        match variant {
+            Some(variant) => self.child(&[variant]),
+            None => self,
+        }
     }
 }
 
@@ -386,71 +409,48 @@ pub mod jdf {
     }
 }
 
-/// The regional overlay's scheme (`docs/rules/overlay.md`, section 4, verdict Q5): what a
-/// regional feed adds to a national timetable. Posts, stop places, routes and agencies are
-/// named after the source's own identifiers, in the form the published IDs and the reviewed
-/// registry already use (a hash of the identifier, since source identifiers are long and not
-/// ours to print). A date slice of a national trip and a trip a source adds are named after the
-/// dates they run on.
+/// What the regional overlay adds to the road timetable (`docs/rules/overlay.md`, OVL-R146), under
+/// the source's key namespace and named after the source's own identifiers. No name follows from
+/// the days something runs: a regional export covers a moving window, and a trip that is the same
+/// tomorrow must have the same ID tomorrow.
 pub mod overlay {
     use sha2::{Digest, Sha256};
 
     use super::PublicId;
-    use crate::DateSet;
 
-    /// The separator the scheme has always put between the parts of a hashed text.
-    const UNIT: char = '\u{1f}';
-
-    fn hex(digest: &[u8], characters: usize) -> String {
-        let text: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        text[..characters].to_owned()
+    /// `<trip>:<namespace>:<name>[:<variant>]`: a national trip as the source runs it, by what
+    /// names the source's trip there (its trip ID, or its line and course).
+    pub fn slice(
+        trip: &PublicId,
+        namespace: &str,
+        name: &[&str],
+        variant: Option<&str>,
+    ) -> PublicId {
+        trip.child(&[namespace]).child(name).variant(variant)
     }
 
-    fn sha(text: &str, characters: usize) -> String {
-        hex(&Sha256::digest(text.as_bytes()), characters)
+    /// `<namespace>:trip:<name>[:<variant>]`: a trip only the source has.
+    pub fn added_trip(namespace: &str, name: &[&str], variant: Option<&str>) -> PublicId {
+        PublicId::build(&format!("{namespace}:trip"), name).variant(variant)
     }
 
-    fn named(source: &str, kind: &str, hash: String) -> PublicId {
-        PublicId(format!("overlay:{source}:{kind}:{hash}").into_boxed_str())
-    }
-
-    /// The part of a national trip that runs on `dates`, where the trip runs differently on
-    /// its other days.
-    pub fn slice(trip: &PublicId, dates: &DateSet) -> PublicId {
-        let hash = hex(&Sha256::digest(dates.to_bytes()), 12);
-        PublicId(format!("{trip}:overlay:{hash}").into_boxed_str())
-    }
-
-    /// A trip only the source has, running on `dates`.
-    pub fn added_trip(source: &str, source_trip: &str, dates: &DateSet) -> PublicId {
+    /// Tells apart the trips of one name by what they do: 8 hex of `fields`, given in a fixed
+    /// order, which state their calls and never their days.
+    pub fn variant(fields: impl IntoIterator<Item = impl AsRef<str>>) -> String {
         let mut hasher = Sha256::new();
-        hasher.update(source.as_bytes());
-        hasher.update([0x1f]);
-        hasher.update(source_trip.as_bytes());
-        hasher.update([0x1f]);
-        hasher.update(dates.to_bytes());
-        named(source, "trip", hex(&hasher.finalize(), 20))
+        for field in fields {
+            hasher.update(field.as_ref().as_bytes());
+            hasher.update([0x1f]);
+        }
+        hasher.finalize()[..4]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 
-    /// A boarding point the source describes, named after the source's stop.
-    pub fn post(source: &str, source_stop: &str) -> PublicId {
-        named(source, "post", sha(source_stop, 16))
-    }
-
-    /// One boarding point that several sources describe at one place under one platform code
-    /// (`platform` trimmed and upper-cased by the caller).
-    pub fn shared_post(place: &PublicId, platform: &str) -> PublicId {
-        named(
-            "regional-all",
-            "post",
-            sha(&format!("{place}{UNIT}{platform}"), 16),
-        )
-    }
-
-    /// A stop place only the source has, named after its stop group's key. The reviewed
-    /// registry pins such places by that key and may give them another ID.
-    pub fn stop_place(source: &str, group_key: &str) -> PublicId {
-        named(source, "stop-place", sha(group_key, 16))
+    /// A stop of the source: a boarding point by its stop ID, a stop place by its station's.
+    pub fn stop(namespace: &str, stop: &[&str]) -> PublicId {
+        PublicId::build(&format!("{namespace}:stop"), stop)
     }
 
     /// A source's stop place under the ID the reviewed registry pins for it (the registry's
@@ -459,14 +459,14 @@ pub mod overlay {
         PublicId(place_id.into())
     }
 
-    /// A route the source runs in its own mode or on its own: `line` is the national line it
-    /// belongs to, or what stands for one when there is none.
-    pub fn route(source: &str, source_route: &str, line: &str) -> PublicId {
-        named(source, "route", sha(&format!("{source_route}|{line}"), 16))
+    /// A route the source runs in its own mode or on its own; `line` is the national line it
+    /// belongs to, if any.
+    pub fn route(namespace: &str, source_route: &str, line: Option<&str>) -> PublicId {
+        PublicId::build(&format!("{namespace}:route"), &[source_route]).variant(line)
     }
 
-    pub fn agency(source: &str, source_agency: &str) -> PublicId {
-        named(source, "agency", sha(source_agency, 16))
+    pub fn agency(namespace: &str, agency: &str) -> PublicId {
+        PublicId::build(&format!("{namespace}:agency"), &[agency])
     }
 }
 
@@ -475,27 +475,19 @@ pub mod overlay {
 /// The foreign part is named after the national trip it continues, since the foreign feed's trip
 /// IDs do not outlive a release; its stops after the foreign feed's ([`super::native`]).
 pub mod through_run {
-    use sha2::{Digest, Sha256};
-
     use super::PublicId;
-    use crate::DateSet;
 
-    fn hex(bytes: &[u8], characters: usize) -> String {
-        let text: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        text[..characters].to_owned()
+    /// National trip `trip` on the days it is joined to a foreign part, where it runs whole on
+    /// its other days. `variant` tells its parts apart where it has several
+    /// ([`super::overlay::variant`] of the foreign legs' calls).
+    pub fn part(trip: &PublicId, variant: Option<&str>) -> PublicId {
+        trip.child(&["through"]).variant(variant)
     }
 
-    /// The days of a national trip that are joined to a foreign part, where the trip runs
-    /// whole on its other days.
-    pub fn part(trip: &PublicId, dates: &DateSet) -> PublicId {
-        let hash = hex(&Sha256::digest(dates.to_bytes()), 12);
-        trip.child(&["through", &hash])
-    }
-
-    /// The foreign part joined in seat to national trip (or part) `trip`, by the public number
-    /// of the foreign line it runs under.
-    pub fn trip(trip: &PublicId, short_name: &str) -> PublicId {
-        trip.child(&[short_name])
+    /// The foreign part joined in seat to national trip `trip`, by the public number of the
+    /// foreign line it runs under, and `variant` as for [`part`].
+    pub fn trip(trip: &PublicId, short_name: &str, variant: Option<&str>) -> PublicId {
+        trip.child(&[short_name]).variant(variant)
     }
 
     /// A further leg of foreign part `trip`, `changes` changes away from the join, where the
@@ -559,34 +551,12 @@ pub mod native {
         (stop.len() > station(stop).len()).then(|| stop_id(namespace, stop))
     }
 
-    /// A route, by its public number. `variant` counts from 2 the further routes of one number.
-    pub fn route(namespace: &str, line: &str, variant: usize) -> PublicId {
-        let id = PublicId::build(&format!("{namespace}:route"), &[line]);
-        with_variant(id, variant)
-    }
-
-    /// A trip of a line, by what tells it apart there (`label`: its number, and more where that
-    /// repeats). `route` and `variant` count from 2 the further routes and trips of one name.
-    pub fn trip(
-        namespace: &str,
-        line: &str,
-        route: usize,
-        label: &[&str],
-        variant: usize,
-    ) -> PublicId {
-        let line = PublicId::build(&format!("{namespace}:trip"), &[line]);
-        with_variant(with_variant(line, route).child(label), variant)
-    }
-
-    pub fn agency(namespace: &str, agency: &str) -> PublicId {
-        PublicId::build(&format!("{namespace}:agency"), &[agency])
-    }
-
-    fn with_variant(id: PublicId, variant: usize) -> PublicId {
-        if variant < 2 {
-            id
+    /// The name of the `count`th that shares it: `599`, `599~2`, `599~3`.
+    pub fn counted(name: &str, count: usize) -> String {
+        if count < 2 {
+            name.to_owned()
         } else {
-            PublicId(format!("{id}~{variant}").into_boxed_str())
+            format!("{name}~{count}")
         }
     }
 }
@@ -665,20 +635,51 @@ mod tests {
     #[test]
     fn the_through_run_scheme_is_named_after_the_national_trip() {
         let trip = PublicId::build("jdf:trip", &["001398", "261213", "109"]);
-        let dates = crate::DateSet::from_indices([3, 4]);
-        let part = through_run::part(&trip, &dates);
-        assert!(
-            part.as_str()
-                .starts_with("jdf:trip:001398:261213:109:through:")
+        let part = through_run::part(&trip, None);
+        assert_eq!(part.as_str(), "jdf:trip:001398:261213:109:through");
+        assert_eq!(
+            through_run::part(&trip, Some("1a2b3c4d")).as_str(),
+            "jdf:trip:001398:261213:109:through:1a2b3c4d"
         );
-        assert_eq!(part.as_str().len(), trip.as_str().len() + 9 + 12);
-        let foreign = through_run::trip(&trip, "360");
+        let foreign = through_run::trip(&trip, "360", None);
         assert_eq!(foreign.as_str(), "jdf:trip:001398:261213:109:360");
-        assert_ne!(foreign, through_run::trip(&part, "360"));
+        assert_eq!(
+            through_run::trip(&trip, "360", Some("1a2b3c4d")).as_str(),
+            "jdf:trip:001398:261213:109:360:1a2b3c4d"
+        );
         assert_eq!(
             through_run::route("001398", "360").as_str(),
             "jdf:route:001398:through:360"
         );
+    }
+
+    #[test]
+    fn the_overlay_scheme_names_what_a_source_runs_after_its_own_trips() {
+        let trip = PublicId::build("jdf:trip", &["100291", "261213", "45"]);
+        assert_eq!(
+            overlay::slice(&trip, "pid", &["991_11915_260207"], None).as_str(),
+            "jdf:trip:100291:261213:45:pid:991_11915_260207"
+        );
+        let variant = overlay::variant(["a", "36000"]);
+        assert_eq!(variant.len(), 8);
+        assert_ne!(variant, overlay::variant(["a", "36060"]));
+        assert_eq!(
+            overlay::slice(&trip, "ids-jmk", &["6", "4092"], Some(&variant)).to_string(),
+            format!("jdf:trip:100291:261213:45:ids-jmk:6:4092:{variant}")
+        );
+        assert_eq!(
+            overlay::added_trip("ids-jmk", &["9", "5257"], None).as_str(),
+            "ids-jmk:trip:9:5257"
+        );
+        assert_eq!(
+            overlay::stop("pid", &["U1000Z1"]).as_str(),
+            "pid:stop:U1000Z1"
+        );
+        assert_eq!(
+            overlay::route("pid", "L894", Some("101094")).as_str(),
+            "pid:route:L894:101094"
+        );
+        assert_eq!(overlay::agency("pid", "99").as_str(), "pid:agency:99");
     }
 
     #[test]
@@ -705,19 +706,16 @@ mod tests {
     }
 
     #[test]
-    fn the_native_scheme_names_routes_and_trips_by_number() {
-        assert_eq!(native::route("delfi", "599", 1).as_str(), "delfi:route:599");
+    fn the_native_scheme_counts_what_shares_a_name() {
+        assert_eq!(native::counted("599", 1), "599");
+        let line = native::counted("599", 2);
         assert_eq!(
-            native::route("delfi", "599", 2).as_str(),
+            overlay::route("delfi", &line, None).as_str(),
             "delfi:route:599~2"
         );
         assert_eq!(
-            native::trip("delfi", "U28", 1, &["028004", "1044"], 1).as_str(),
-            "delfi:trip:U28:028004:1044"
-        );
-        assert_eq!(
-            native::trip("delfi", "599", 2, &["7"], 3).as_str(),
-            "delfi:trip:599~2:7~3"
+            overlay::added_trip("delfi", &[&line, "028004", "1044"], None).as_str(),
+            "delfi:trip:599~2:028004:1044"
         );
     }
 

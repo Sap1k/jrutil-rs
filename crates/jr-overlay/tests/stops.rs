@@ -331,10 +331,7 @@ fn ovl_r047_r048_unplaced_stops_of_native_trips_become_source_places() {
         )
     );
     let (target, _, _) = group_row(&tram, "group:test-gtfs:group:n2:jiná");
-    assert_eq!(
-        target,
-        overlay::stop_place("test-gtfs", "group:test-gtfs:group:n2:jiná").as_str()
-    );
+    assert_eq!(target, overlay::stop("pid", &["n2", "place"]).as_str());
     let source = &tram.sources[0];
     assert!(
         source

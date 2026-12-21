@@ -327,7 +327,7 @@ fn a_split_trip_takes_a_copy_of_what_is_stated_for_the_trip() {
     let mut edits = EditBuilder::new(&t, "test");
     let first = edits.service(DateSet::from_indices([0]));
     let second = edits.service(DateSet::from_indices([1]));
-    let id = crate::identity::overlay::slice(&t.trips[trip].id, &DateSet::from_indices([1]));
+    let id = crate::identity::overlay::slice(&t.trips[trip].id, "pid", &["1"], None);
     let copy = edits.split_trip(RULE, trip, id.clone(), second);
     edits.push(
         RULE,

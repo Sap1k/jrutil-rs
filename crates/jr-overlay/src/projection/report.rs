@@ -70,7 +70,12 @@ pub fn accepted(context: &Context<'_, '_>) -> Vec<Vec<DateSet>> {
     }
     let mut added: HashSet<(u32, u32)> = HashSet::new();
     for addition in context.additions {
-        added.extend(addition.members.iter().copied());
+        added.extend(
+            addition
+                .members
+                .iter()
+                .map(|&(source, trip, _)| (source, trip)),
+        );
     }
     for projection in &context.authority.projections {
         if added.contains(&(projection.source, projection.trip)) {
@@ -172,20 +177,13 @@ fn source_trip_additions(context: &Context<'_, '_>) -> ReportTable {
     for (index, addition) in context.additions.iter().enumerate() {
         let source = &prepared.sources[addition.source as usize];
         let output = &context.outputs[context.of_addition[index]];
-        let route = match addition.target {
-            crate::authority::TargetRoute::Base(route) => {
-                prepared.base.timetable.routes[route].id.to_string()
-            }
-            crate::authority::TargetRoute::Derived(d) => {
-                context.authority.derived_routes[d as usize].id.to_string()
-            }
-        };
+        let route = context.authority.route_id(prepared, addition.content.route);
         for (from, to) in addition.dates.runs() {
             rows.push(vec![
                 trip_subject(source, &source.trips[addition.trip as usize]),
                 output.id.clone(),
                 line_text(context, addition),
-                route.clone(),
+                route.to_string(),
                 date(prepared, from),
                 date(prepared, to),
                 "authoritative_source_trip_set".to_owned(),

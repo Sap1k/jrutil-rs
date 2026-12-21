@@ -55,8 +55,8 @@ pub fn group_stops(source: &mut PreparedSource<'_>, scheduled: &[bool], names: &
             .parent_station
             .as_deref()
             .filter(|parent| !parent.trim().is_empty());
-        let (parent, local_id, station) = match parent {
-            Some(parent) => (true, parent.to_owned(), None),
+        let (parent, value, local_id, station) = match parent {
+            Some(parent) => (true, parent.to_owned(), parent.to_owned(), None),
             None => {
                 // R016.
                 let value = profile
@@ -74,7 +74,7 @@ pub fn group_stops(source: &mut PreparedSource<'_>, scheduled: &[bool], names: &
                 } else {
                     format!("group:{value}")
                 };
-                (false, local, station.map(str::to_owned))
+                (false, value.to_owned(), local, station.map(str::to_owned))
             }
         };
         let key = (parent, station.unwrap_or_else(|| local_id.clone()));
@@ -82,6 +82,7 @@ pub fn group_stops(source: &mut PreparedSource<'_>, scheduled: &[bool], names: &
             groups.push(StopGroup {
                 local_id: local_id.into(),
                 parent,
+                key: value.into(),
                 members: Vec::new(),
                 name: "".into(),
                 position: None,

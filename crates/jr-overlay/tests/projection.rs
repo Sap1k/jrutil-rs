@@ -5,11 +5,17 @@ mod support;
 use jr_formats::geodata::synonyms;
 use jr_model::edit::Precedence;
 use jr_model::identity::overlay;
-use jr_model::timetable::{CoordSource, Entity, Mode, Precision, SourceKey};
-use jr_model::{DateSet, Diagnostics, PlaceId, RouteId, Timetable};
+use jr_model::timetable::{CoordSource, Entity, Mode, Precision, SourceKey, Trip};
+use jr_model::{DateSet, Diagnostics, PlaceId, RouteId, Timetable, TripId};
 use jr_overlay::profile::{BaseProfile, SourceProfile};
 use jr_overlay::{Overlaid, OverlayInput, SourceInput};
 use support::*;
+
+/// The part of base trip `trip` that the first source's trip `name` states (R146).
+fn stated<'t>(t: &'t Timetable, trip: TripId, name: &[&str]) -> &'t Trip {
+    let id = overlay::slice(&t.trips[trip].id, "pid", name, None);
+    trip_by_id(t, id.as_str()).unwrap_or_else(|| panic!("no {id}"))
+}
 
 /// The overlay over the sources, applied; the timetable passes `check()` (apply checks it).
 fn applied(
@@ -104,13 +110,13 @@ fn ovl_r080_r093_a_bound_trip_takes_posts_and_times() {
         "",
     );
     let (t, overlaid, _) = applied(&base.t, vec![(&profile, feed)]);
-    let trip = &t.trips[trip];
+    let trip = stated(&t, trip, &["s1"]);
     assert_eq!(
         trip.calls[1].departure.get().unwrap().seconds(),
         10 * 3600 + 6 * 60
     );
     let point = trip.calls[1].boarding_point.unwrap();
-    assert_eq!(t.boarding_points[point].id, overlay::post("test-gtfs", "b"));
+    assert_eq!(t.boarding_points[point].id, overlay::stop("pid", &["b"]));
     assert_eq!(t.boarding_points[point].place, places[1]);
     assert_eq!(overlaid.summary.trips_bound, 1);
     // R091: the bound stop's centroid places its base place.
@@ -142,12 +148,11 @@ fn ovl_r087_r112_r115_a_trip_bound_on_some_days_is_sliced_and_its_keys_follow() 
     );
     feed.calendars[0].end_date = Some(day(6));
     let (t, overlaid, _) = applied(&base.t, vec![(&profile, feed)]);
-    assert!(running(&t, &t.trips[trip]).is_empty());
-    let base_id = base.t.trips[trip].id.clone();
     let week = days(0..7);
     let rest = days(0..364) - week;
-    let bound = trip_by_id(&t, overlay::slice(&base_id, &week).as_str()).unwrap();
-    let kept = trip_by_id(&t, overlay::slice(&base_id, &rest).as_str()).unwrap();
+    // R146: the part has the source trip's name, the other days keep the trip's.
+    let bound = stated(&t, trip, &["s1"]);
+    let kept = &t.trips[trip];
     assert_eq!((running(&t, bound), running(&t, kept)), (week, rest));
     assert_eq!(
         kept.calls[1].departure.get().unwrap().seconds(),
@@ -165,7 +170,7 @@ fn ovl_r087_r112_r115_a_trip_bound_on_some_days_is_sliced_and_its_keys_follow() 
     let source_key = t
         .keys
         .iter()
-        .find(|k| k.namespace.as_str() == "test:gtfs_trip_id")
+        .find(|k| k.namespace.as_str() == "pid:gtfs_trip_id")
         .unwrap();
     assert_eq!(
         (source_key.valid_from, source_key.valid_to),
@@ -173,7 +178,7 @@ fn ovl_r087_r112_r115_a_trip_bound_on_some_days_is_sliced_and_its_keys_follow() 
     );
     assert_eq!(
         (overlaid.summary.trips_sliced, overlaid.summary.slices),
-        (1, 2)
+        (1, 1)
     );
 }
 
@@ -218,11 +223,7 @@ fn ovl_r086_r090_authority_retires_an_unclaimed_national_trip_and_adds_the_sourc
         overlaid.summary
     );
     // s2 and s3 run alike: one added trip, named after the first.
-    let added = trip_by_id(
-        &t,
-        overlay::added_trip("test-gtfs", "s2", &days(0..364)).as_str(),
-    )
-    .unwrap();
+    let added = trip_by_id(&t, overlay::added_trip("pid", &["s2"], None).as_str()).unwrap();
     assert_eq!(added.route, route);
     assert_eq!(t.strings.get_opt(added.headsign), Some("Delta"));
     assert_eq!(overlaid.summary.trips_added, 1);
@@ -291,14 +292,14 @@ fn ovl_r134_two_source_trips_of_one_source_do_not_conflict_over_a_base_trip() {
     assert!(!codes.contains(&"overlay_fact_conflict".to_owned()));
     assert!(!codes.contains(&"overlay_newer_source_selected".to_owned()));
     assert_eq!(
-        t.trips[trip].calls[1].departure.get().unwrap().seconds(),
+        stated(&t, trip, &["x_260101"]).calls[1]
+            .departure
+            .get()
+            .unwrap()
+            .seconds(),
         10 * 3600 + 6 * 60
     );
-    let added = trip_by_id(
-        &t,
-        overlay::added_trip("test-gtfs", "y_260201", &days(0..364)).as_str(),
-    )
-    .unwrap();
+    let added = trip_by_id(&t, overlay::added_trip("pid", &["y_260201"], None).as_str()).unwrap();
     assert_eq!(
         added.calls[1].departure.get().unwrap().seconds(),
         10 * 3600 + 7 * 60
@@ -308,7 +309,7 @@ fn ovl_r134_two_source_trips_of_one_source_do_not_conflict_over_a_base_trip() {
 
 #[test]
 fn ovl_r079_r081_two_sources_coalesce_on_a_shared_post() {
-    let (base, places, _, trip) = line_five();
+    let (base, _, _, trip) = line_five();
     let mut first = generic_profile("");
     first.source_id = "one-gtfs".into();
     let mut second = generic_profile("");
@@ -338,11 +339,8 @@ fn ovl_r079_r081_two_sources_coalesce_on_a_shared_post() {
         ],
     );
     assert!(codes.contains(&"cross_source_fact_coalesced".to_owned()));
-    let point = t.trips[trip].calls[1].boarding_point.unwrap();
-    assert_eq!(
-        t.boarding_points[point].id,
-        overlay::shared_post(&t.places[places[1]].id, "A")
-    );
+    let point = stated(&t, trip, &["s1"]).calls[1].boarding_point.unwrap();
+    assert_eq!(t.boarding_points[point].id, overlay::stop("pid", &["b"]));
     assert_eq!(t.boarding_points[point].public_code.as_deref(), Some("a"));
 }
 
@@ -359,16 +357,16 @@ fn ovl_r059_r088_a_trolleybus_part_moves_to_its_derived_route() {
         "tb,1,100005\n",
     );
     let (t, overlaid, _) = applied(&base.t, vec![(&profile, feed)]);
-    let moved = &t.trips[trip];
+    let moved = stated(&t, trip, &["s1"]);
     assert_ne!(moved.route, route);
     assert_eq!(
         t.routes[moved.route].id,
-        overlay::route("test-gtfs", "tb", "100005")
+        overlay::route("pid", "tb", Some("100005"))
     );
     assert_eq!(t.routes[moved.route].mode, Mode::Trolleybus);
     assert_eq!(
         t.agencies[t.routes[moved.route].agency].id,
-        overlay::agency("test-gtfs", "a")
+        overlay::agency("pid", "a")
     );
     assert!(
         t.keys
@@ -398,22 +396,22 @@ fn ovl_r101_r135_source_zones_apply_only_to_the_trips_of_their_source() {
     );
     feed.stops[0].zone_id = Some("100".into());
     let (t, _, _) = applied(&base.t, vec![(&profile, feed)]);
-    let zones = |trip: jr_model::TripId, call: usize| {
-        t.trips[trip].calls[call]
+    let zones = |trip: &Trip, call: usize| {
+        trip.calls[call]
             .zones
             .map(|z| t.zone_sets.get(z).to_vec())
             .unwrap_or_default()
     };
     // The bound trip takes the source's zone at the place ...
-    let bound = zones(trip, 0);
+    let bound = zones(stated(&t, trip, &["s1"]), 0);
     assert_eq!(bound.len(), 1);
     assert_eq!(
         (&*bound[0].code, bound[0].system.as_deref()),
         ("100", Some("ids-jmk"))
     );
     // ... a national trip the source does not run, at the same place, does not.
-    assert!(zones(other, 0).is_empty());
-    assert!(zones(other, 1).is_empty());
+    assert!(zones(&t.trips[other], 0).is_empty());
+    assert!(zones(&t.trips[other], 1).is_empty());
 }
 
 #[test]
@@ -437,12 +435,13 @@ fn ovl_r113_r116_line_course_keys_and_call_keys_where_sequences_differ() {
     let course = t
         .keys
         .iter()
-        .find(|k| k.namespace.as_str() == "test:line_course")
+        .find(|k| k.namespace.as_str() == "pid:line_course")
         .unwrap();
-    assert_eq!(
-        (&*course.identifier, course.entity),
-        ("10/42", Entity::Trip(trip))
-    );
+    assert_eq!(&*course.identifier, "10/42");
+    let Entity::Trip(keyed) = course.entity else {
+        panic!("a course names a trip")
+    };
+    assert_eq!(t.trips[keyed].id, stated(&t, trip, &["10", "42"]).id);
     // Source sequences 1, 2, 3 against base sequences 1, 2, 3: no call keys.
     assert!(t.call_keys.is_empty());
 }
@@ -500,24 +499,24 @@ fn ovl_r131_a_crosswalked_trip_id_keys_every_trip_of_its_line_and_course() {
         found
     };
     let (first_week, second_week) = ((day(0), day(6)), (day(7), day(13)));
-    assert_eq!(keys("test:gtfs_trip_id", "s1"), [first_week]);
+    assert_eq!(keys("pid:gtfs_trip_id", "s1"), [first_week]);
     // Either variant's ID names both weeks' trips; the other course stays its own.
     for id in ["s1", "s2"] {
         assert_eq!(
-            keys("test:gtfs_trip_line_course", id),
+            keys("pid:gtfs_trip_line_course", id),
             [first_week, second_week],
             "{id}"
         );
     }
     assert_eq!(
-        keys("test:gtfs_trip_line_course", "s3"),
+        keys("pid:gtfs_trip_line_course", "s3"),
         [(day(14), day(20))]
     );
     let entity = |id: &str, from| {
         t.keys
             .iter()
             .find(|k| {
-                k.namespace.as_str() == "test:gtfs_trip_line_course"
+                k.namespace.as_str() == "pid:gtfs_trip_line_course"
                     && &*k.identifier == id
                     && k.valid_from == from
             })
@@ -528,7 +527,7 @@ fn ovl_r131_a_crosswalked_trip_id_keys_every_trip_of_its_line_and_course() {
         entity("s2", day(7)),
         t.keys
             .iter()
-            .find(|k| k.namespace.as_str() == "test:gtfs_trip_id" && &*k.identifier == "s2")
+            .find(|k| k.namespace.as_str() == "pid:gtfs_trip_id" && &*k.identifier == "s2")
             .map(|k| k.entity)
     );
 }
@@ -559,10 +558,11 @@ fn ovl_r116_call_keys_only_where_the_source_sequence_differs() {
         "",
     );
     let (t, _, _) = applied(&base.t, vec![(&profile, feed)]);
+    let second = stated(&t, second, &["s2"]).id.clone();
     assert!(
         t.call_keys
             .iter()
-            .all(|k| k.trip == second && &*k.identifier == "s2")
+            .all(|k| t.trips[k.trip].id == second && &*k.identifier == "s2")
     );
     let pairs: Vec<(&str, i32)> = t
         .call_keys
@@ -618,12 +618,189 @@ fn ovl_r094_a_kept_further_call_shifts_later_calls_and_their_claims() {
         "",
     );
     let (t, _, _) = applied(&base.t, vec![(&profile, feed)]);
-    let calls = &t.trips[trip].calls;
+    let part = stated(&t, trip, &["s1"]);
+    let calls = &part.calls;
     let at: Vec<(PlaceId, i32)> = calls.iter().map(|c| (c.place, c.sequence)).collect();
     assert_eq!(at, [(places[0], 1), (places[1], 2), (places[2], 3)]);
     assert_eq!(
         calls[1].arrival.get().unwrap().seconds(),
         10 * 3600 + 5 * 60
     );
-    assert_eq!(t.connection_claims[0].origin_sequence, 3);
+    let claim = |of: &Trip| {
+        let claims = t.connection_claims.iter();
+        let mut of = claims.filter(|claim| t.trips[claim.origin_trip].id == of.id);
+        of.next().map(|claim| claim.origin_sequence)
+    };
+    assert_eq!(claim(part), Some(3));
+}
+
+const CROSSWALK: &str = "[hooks.operational_crosswalk]\nmember = \"api.txt\"\npattern = '^Linka/CVlaku = trip_id: (?<line>[^/]+)/(?<course>.+) = (?<trip>[^=\\s]+)$'\n";
+
+/// Every trip that runs, by ID.
+fn trip_ids(t: &Timetable) -> Vec<String> {
+    let mut ids: Vec<String> = t
+        .trips
+        .iter()
+        .filter(|(_, trip)| !running(t, trip).is_empty())
+        .map(|(_, trip)| trip.id.to_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[test]
+fn ovl_r146_a_trips_id_does_not_move_with_the_exports_window() {
+    let (base, _, _, trip) = line_five();
+    let profile = claiming_profile("");
+    let run = |until: usize| {
+        let calls: Vec<_> = abc("s1", ["10:00", "10:06", "10:10"])
+            .into_iter()
+            .chain(abc("s2", ["14:00", "14:05", "14:10"]))
+            .collect();
+        let mut feed = trip_feed(
+            &profile,
+            &[("r", "X", 3)],
+            &[("r", "s1", "1"), ("r", "s2", "1")],
+            &calls,
+            "r,1,100005\n",
+        );
+        feed.calendars[0].end_date = Some(day(until));
+        trip_ids(&applied(&base.t, vec![(&profile, feed)]).0)
+    };
+    let id = &base.t.trips[trip].id;
+    let expected = [
+        id.to_string(),
+        format!("{id}:pid:s1"),
+        "pid:trip:s2".to_owned(),
+    ];
+    assert_eq!(run(6), expected);
+    assert_eq!(run(9), expected);
+}
+
+#[test]
+fn ovl_r146_a_crosswalked_trip_is_named_by_line_and_course_and_its_variants_by_their_calls() {
+    let (base, _, _, trip) = line_five();
+    let profile = generic_profile(CROSSWALK);
+    // Course 10/42 leaves b a minute later in the second week; every export numbers the trips
+    // anew.
+    let run = |first: &str, second: &str, later: &str| {
+        let calls: Vec<_> = abc(first, ["10:00", "10:06", "10:10"])
+            .into_iter()
+            .chain(abc(second, ["10:00", later, "10:10"]))
+            .collect();
+        let mut feed = trip_feed(
+            &profile,
+            &[("r", "5", 3)],
+            &[("r", first, ""), ("r", second, "")],
+            &calls,
+            "",
+        );
+        let mut week = feed.calendars[0].clone();
+        feed.calendars[0].end_date = Some(day(6));
+        week.service_id = "second".into();
+        (week.start_date, week.end_date) = (Some(day(7)), Some(day(13)));
+        feed.calendars.push(week);
+        feed.trips[1].service_id = "second".into();
+        feed.raw.insert(
+            "api.txt".into(),
+            format!("Linka/CVlaku = trip_id: 10/42 = {first}\nLinka/CVlaku = trip_id: 10/42 = {second}\n")
+                .into_bytes(),
+        );
+        trip_ids(&applied(&base.t, vec![(&profile, feed)]).0)
+    };
+    let id = &base.t.trips[trip].id;
+    // Alike in both weeks: one part.
+    assert_eq!(
+        run("1", "2", "10:06"),
+        [id.to_string(), format!("{id}:pid:10:42")]
+    );
+    let variants = run("1", "2", "10:07");
+    assert_eq!(variants.len(), 3, "{variants:?}");
+    assert!(variants[1].starts_with(&format!("{id}:pid:10:42:")));
+    assert_eq!(run("7", "3", "10:07"), variants);
+}
+
+#[test]
+fn ovl_r146_added_trips_of_one_course_are_one_unless_something_published_differs() {
+    let (base, ..) = line_five();
+    let profile = claiming_profile(CROSSWALK);
+    // Courses 1 and 2 run linked in both weeks, as another block in each.
+    let run = |second_week: &dyn Fn(&mut jr_formats::gtfs::Feed)| {
+        let mut calls = String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
+        for (trip, hour) in [(1, 14), (2, 15), (3, 14), (4, 15)] {
+            for (sequence, stop) in [(1, "a"), (2, "b"), (3, "c")] {
+                calls.push_str(&format!(
+                    "{trip},{hour}:0{sequence}:00,{hour}:0{sequence}:00,{stop},{sequence}\n"
+                ));
+            }
+        }
+        let mut feed = feed(
+            &profile,
+            &[
+                ("agency.txt", AGENCY),
+                (
+                    "routes.txt",
+                    "route_id,agency_id,route_short_name,route_type\nr,a,X,3\n",
+                ),
+                (
+                    "trips.txt",
+                    "route_id,service_id,trip_id,sub_agency_id\nr,s,1,1\nr,s,2,1\nr,s,3,1\nr,s,4,1\n",
+                ),
+                (
+                    "stops.txt",
+                    "stop_id,stop_name,stop_lat,stop_lon\na,Alfa,50.0,14.0\nb,Beta,50.01,14.0\nc,Gama,50.02,14.0\n",
+                ),
+                ("stop_times.txt", &calls),
+                ("calendar.txt", CALENDAR),
+                (
+                    "route_sub_agencies.txt",
+                    "route_id,sub_agency_id,route_licence_number\nr,1,100005\n",
+                ),
+            ],
+        );
+        let mut week = feed.calendars[0].clone();
+        feed.calendars[0].end_date = Some(day(6));
+        week.service_id = "second".into();
+        (week.start_date, week.end_date) = (Some(day(7)), Some(day(13)));
+        feed.calendars.push(week);
+        for (trip, block) in [(0, "a"), (1, "a"), (2, "b"), (3, "b")] {
+            feed.trips[trip].block_id = Some(block.into());
+        }
+        feed.trips[2].service_id = "second".into();
+        feed.trips[3].service_id = "second".into();
+        feed.raw.insert(
+            "api.txt".into(),
+            (1..=4)
+                .map(|t| format!("Linka/CVlaku = trip_id: 9/{} = {t}\n", (t + 1) % 2 + 1))
+                .collect::<String>()
+                .into_bytes(),
+        );
+        second_week(&mut feed);
+        let (t, _, _) = applied(&base.t, vec![(&profile, feed)]);
+        let mut added: Vec<(String, Option<String>, DateSet)> = t
+            .trips
+            .iter()
+            .filter(|(_, trip)| trip.id.as_str().starts_with("pid:"))
+            .map(|(_, trip)| {
+                let block = t.strings.get_opt(trip.block).map(str::to_owned);
+                (trip.id.to_string(), block, running(&t, trip))
+            })
+            .collect();
+        added.sort_by(|a, b| a.0.cmp(&b.0));
+        added
+    };
+    let block = Some("test-gtfs:a".to_owned());
+    assert_eq!(
+        run(&|_| {}),
+        [
+            ("pid:trip:9:1".to_owned(), block.clone(), days(0..14)),
+            ("pid:trip:9:2".to_owned(), block, days(0..14)),
+        ]
+    );
+    // Course 2 may not take bicycles in the second week: another trip, and with it another
+    // block for course 1.
+    let apart = run(&|feed| feed.trips[3].bikes_allowed = Some(2));
+    assert_eq!(apart.len(), 4, "{apart:?}");
+    let weeks = [days(0..7), days(7..14)];
+    assert!(apart.iter().all(|(_, _, on)| weeks.contains(on)));
 }

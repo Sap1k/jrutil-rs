@@ -25,7 +25,7 @@ fn thru_r003_days_past_the_feed_keep_the_whole_trip() {
         "homeward has no partner"
     );
     assert_eq!(summary.beyond_feed_trips, 2);
-    let part_id = ids::part(&whole.id, &days(0..28));
+    let part_id = ids::part(&whole.id, None);
     let part = trip(&t, part_id.as_str());
     assert_eq!(running(&t, part), days(0..28));
 }
@@ -47,7 +47,7 @@ fn thru_r003_one_run_under_several_foreign_ids_is_one_part() {
     );
     let (t, summary, _) = applied_with(&line.base.t, &feed, None);
     assert_eq!(summary.added_trips, 1);
-    let part_id = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    let part_id = ids::part(&line.base.t.trips[line.outward].id, None);
     assert_eq!(running(&t, trip(&t, part_id.as_str())), days(0..28));
     // THRU-R008: the one leg carries each feed trip's ID on that trip's days.
     let keys: Vec<(&str, Date, Date)> = t
@@ -63,14 +63,17 @@ fn thru_r003_one_run_under_several_foreign_ids_is_one_part() {
 }
 
 #[test]
-fn thru_r003_a_trip_paired_every_day_is_cut_in_place() {
+fn thru_r003_a_trip_paired_every_day_is_named_like_any_other_part() {
     let mut line = line();
     let service = line.base.t.services.intern(days(0..28));
     line.base.t.trips[line.outward].service = service;
     let feed = foreign_feed(&[("f1", "r", "s1", "Dresden")], &outbound("f1", "11:30"));
     let (t, _, _) = applied(&line.base.t, &feed);
-    assert_eq!(t.trips.len(), line.base.t.trips.len() + 1);
-    assert_eq!(t.trips[line.outward].calls.len(), 3);
+    let whole = &t.trips[line.outward];
+    assert!(running(&t, whole).is_empty());
+    let part = trip(&t, ids::part(&whole.id, None).as_str());
+    assert_eq!(running(&t, part), days(0..28));
+    assert_eq!(part.calls.len(), 3);
 }
 
 #[test]
@@ -87,13 +90,13 @@ fn thru_r004_r005_the_national_part_ends_and_the_foreign_part_starts_at_the_join
     let (t, summary, _) = applied(&line.base.t, &feed);
     assert_eq!(summary.paired_trips, 2);
     assert_eq!(summary.added_trips, 2);
-    let outward_id = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    let outward_id = ids::part(&line.base.t.trips[line.outward].id, None);
     let outward = trip(&t, outward_id.as_str());
     assert_eq!(
         names(&t, outward),
         ["Teplice,Hlavní nádraží", "Dubí,kostel", "Altenberg,Bahnhof"]
     );
-    let foreign = trip(&t, ids::trip(&outward_id, "360").as_str());
+    let foreign = trip(&t, foreign_part(&outward_id).as_str());
     assert_eq!(
         names(&t, foreign),
         [
@@ -123,7 +126,8 @@ fn thru_r004_r005_the_national_part_ends_and_the_foreign_part_starts_at_the_join
         (Some("00695c"), Some("ffffff"))
     );
     // The foreign part is named after the national trip, its stops after the feed's.
-    assert_eq!(foreign.id.as_str(), format!("{}:360", outward_id.as_str()));
+    let national = &line.base.t.trips[line.outward].id;
+    assert_eq!(foreign.id.as_str(), format!("{national}:360"));
     let points = |trip: &Trip| -> Vec<(String, BoardingPointKind, Option<String>)> {
         trip.calls
             .iter()
@@ -158,13 +162,13 @@ fn thru_r004_r005_the_national_part_ends_and_the_foreign_part_starts_at_the_join
     assert_eq!(hbf.country.as_deref(), Some("DE"));
     let position = hbf.position.unwrap();
     assert!((position.coord.lat - 51.041).abs() < 1e-9);
-    let homeward_id = ids::part(&line.base.t.trips[line.homeward].id, &days(0..28));
+    let homeward_id = ids::part(&line.base.t.trips[line.homeward].id, None);
     let homeward = trip(&t, homeward_id.as_str());
     assert_eq!(
         names(&t, homeward),
         ["Altenberg,Bahnhof", "Dubí,kostel", "Teplice,Hlavní nádraží"]
     );
-    let inbound = trip(&t, ids::trip(&homeward_id, "360").as_str());
+    let inbound = trip(&t, foreign_part(&homeward_id).as_str());
     assert_eq!(inbound.calls[1].place, foreign.calls[2].place);
     assert_eq!(
         points(inbound),
@@ -193,17 +197,17 @@ fn thru_r006_the_parts_are_linked_in_seat_in_running_order() {
         .filter(|transfer: &&Transfer| transfer.kind == TransferKind::InSeat)
         .map(|transfer| (id_of(transfer.from_trip), id_of(transfer.to_trip)))
         .collect();
-    let outward = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
-    let homeward = ids::part(&line.base.t.trips[line.homeward].id, &days(0..28));
+    let outward = ids::part(&line.base.t.trips[line.outward].id, None);
+    let homeward = ids::part(&line.base.t.trips[line.homeward].id, None);
     assert_eq!(
         links,
         [
             (
                 outward.as_str().to_owned(),
-                ids::trip(&outward, "360").as_str().to_owned()
+                foreign_part(&outward).as_str().to_owned()
             ),
             (
-                ids::trip(&homeward, "360").as_str().to_owned(),
+                foreign_part(&homeward).as_str().to_owned(),
                 homeward.as_str().to_owned()
             ),
         ]
@@ -222,8 +226,8 @@ fn thru_r008_each_added_leg_is_keyed_by_its_feed_trip() {
     );
     let (t, summary, _) = applied_with(&line.base.t, &feed, None);
     assert_eq!(summary.keys_added, 2);
-    let part = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
-    let joining = ids::trip(&part, "360");
+    let part = ids::part(&line.base.t.trips[line.outward].id, None);
+    let joining = foreign_part(&part);
     let keyed: Vec<(String, String, Date, Date)> = t
         .keys
         .iter()
@@ -263,16 +267,16 @@ fn thru_r005_the_legs_join_call_boards_as_the_national_one() {
         &stop_times,
     );
     let (t, _, _) = applied(&line.base.t, &feed);
-    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, &days(0..28));
+    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, None);
     // The bus runs on at the join: the leg towards home may be boarded there, the leg abroad
     // left, as the national trip's call says.
-    let homeward = trip(&t, ids::trip(&part(line.homeward), "360").as_str());
+    let homeward = trip(&t, foreign_part(&part(line.homeward)).as_str());
     let join = homeward.calls.last().unwrap();
     assert_eq!(
         (join.pickup, join.dropoff),
         (Boarding::Regular, Boarding::Regular)
     );
-    let outward = trip(&t, ids::trip(&part(line.outward), "360").as_str());
+    let outward = trip(&t, foreign_part(&part(line.outward)).as_str());
     let join = &outward.calls[0];
     assert_eq!(
         (join.pickup, join.dropoff),
@@ -292,9 +296,9 @@ fn thru_r005_every_call_of_a_leg_keeps_both_times() {
         &stop_times,
     );
     let (t, _, _) = applied(&line.base.t, &feed);
-    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, &days(0..28));
+    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, None);
     for national in [line.outward, line.homeward] {
-        let leg = trip(&t, ids::trip(&part(national), "360").as_str());
+        let leg = trip(&t, foreign_part(&part(national)).as_str());
         // GTFS needs both times at a trip's first and last calls (gtfsclean refuses the feed).
         assert!(
             leg.calls
@@ -319,11 +323,11 @@ fn thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_dest
         ("Dippoldiswalde".into(), Some(Coord::new(13.670, 50.893))),
     ]);
     let (t, _, _) = applied_with(&line.base.t, &feed, Some(&towns));
-    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, &days(0..28));
+    let part = |national: TripId| ids::part(&line.base.t.trips[national].id, None);
     let headsign = |trip: &Trip| t.strings.get_opt(trip.headsign).map(str::to_owned);
 
     // R009: the places are named in the Czech comma style; the IDs are the feed's.
-    let outward_leg = trip(&t, ids::trip(&part(line.outward), "360").as_str());
+    let outward_leg = trip(&t, foreign_part(&part(line.outward)).as_str());
     assert_eq!(
         names(&t, outward_leg),
         [
@@ -342,7 +346,7 @@ fn thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_dest
     assert_eq!(headsign(outward).as_deref(), Some("Dresden,Postplatz"));
     assert_eq!(headsign(outward_leg).as_deref(), Some("Dresden,Postplatz"));
     // Home, the leg shows the national trip's destination, not the join.
-    let homeward_leg = trip(&t, ids::trip(&part(line.homeward), "360").as_str());
+    let homeward_leg = trip(&t, foreign_part(&part(line.homeward)).as_str());
     assert_eq!(
         headsign(homeward_leg).as_deref(),
         Some("Teplice,Hlavní nádraží")
@@ -355,6 +359,6 @@ fn thru_r009_r010_foreign_names_take_the_town_comma_and_both_parts_show_the_dest
 
     // Without towns the names stay as the feed writes them.
     let (plain, _, _) = applied(&line.base.t, &feed);
-    let leg = trip(&plain, ids::trip(&part(line.outward), "360").as_str());
+    let leg = trip(&plain, foreign_part(&part(line.outward)).as_str());
     assert_eq!(names(&plain, leg)[1], "Dippoldiswalde Busbahnhof");
 }

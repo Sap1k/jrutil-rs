@@ -130,8 +130,8 @@ pub fn mappings(context: &Context<'_, '_>) -> Vec<Mapping> {
         }
     }
     for (index, addition) in context.additions.iter().enumerate() {
-        for &(source, trip) in &addition.members {
-            for (from, to) in addition.dates.runs() {
+        for &(source, trip, dates) in &addition.members {
+            for (from, to) in dates.runs() {
                 rows.push(Mapping {
                     source,
                     trip,

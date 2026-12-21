@@ -89,8 +89,8 @@ same slice. Only defects that lose service or publish something false are fixed 
 | Q2 | Each source has its own profile and is governed by it. The profiles shipped with the rewrite state the values that are effective today (PID with the 25 m / 10 m coordinate tier and the union of capabilities and tiers), so step one decides as F# does and the files say what really applies. The merged template (R011, R022) is not built. |
 | Q3 | Fix B23: a quarantined conflict on an owned line-date keeps the national trip on that date, as the diagnostic says. Ledgered. |
 | Q4 | New edits: `SplitTrip` (a copy of a trip under a new ID and service, with everything stated for the trip), `ReplaceTripCalls` (the whole call list, with the map from old to new sequences so what was stated for a call follows it), `SetTripRoute`, `SetTripHeadsign`. Call zones travel with the calls. |
-| Q5 | Change once. Services are `identity::service`. A slice is `<base trip>:overlay:<12 hex of its date set>`; an added trip `overlay:<source>:trip:<20 hex of source trip and date set>`, the date set being `DateSet::to_bytes`. Posts, routes, agencies and stop places keep their F# form: they are keyed on source identifiers and the registry. |
-| Q6 | The registry's `group_key` is built exactly as today, in `identity::overlay`. Migrating the file is a separate change with the registry tooling. |
+| Q5 | Change once. Services are `identity::service`. A slice is `<base trip>:overlay:<12 hex of its date set>`; an added trip `overlay:<source>:trip:<20 hex of source trip and date set>`, the date set being `DateSet::to_bytes`. Posts, routes, agencies and stop places keep their F# form: they are keyed on source identifiers and the registry. Superseded on 2026-12-21 by OVL-R146 and OVL-R147: the days moved with every export, and with them every ID. |
+| Q6 | The registry's `group_key` is built exactly as today, in `identity::overlay`. Migrating the file is a separate change with the registry tooling. (The keys stay; the `place_id`s moved to OVL-R147 on 2026-12-21.) |
 | Q7 | Port (R062 with its maximum and exclusions as profile data). |
 | Q8 | The facts of the base the engine relies on (after-midnight fold, mode compatibility, detour preference, the estimated-stop correction, CIS lines, integrated systems) come from a base profile, so a rail base can supply its own. |
 | Q9 | Mappings are not written: source keys and call keys carry them. The review reports (`stop_group_matches`, `unmatched_trip_reasons`, `headsigns`, candidate scores, coverage) are returned as typed tables and written by the CLI as a diagnostics artifact. The manifest lists each source with its payload, descriptor and profile hashes (fixes B3). Unpublished `cz_*` markers are dropped. |
@@ -344,10 +344,9 @@ group `group:539:národní-třída`), `target_namespace` (`jdf-stop-place-name` 
 `overlay_places.csv` (119 rows: 109 PID, 10 IDS JMK, all `active`): `source_id, group_key,
 place_id, status, note`. Loaded by `StopRegistry.parseOverlayPlaces` (required fields, unique
 `(source_id, group_key)`, status validated, `status` otherwise ignored, `note` ignored). The
-README says a native place's default ID "is a hash of the source group, and that hash changes
-when the stop is renamed". Every `place_id` in the file is exactly
-`overlay:<source_id>:stop-place:sha16(group_key)` (checked for one PID and one IDS JMK row), so
-the registry pins the current hash. `group_key` embeds F# strings (section 4.2).
+README said a native place's default ID "is a hash of the source group, and that hash changes
+when the stop is renamed". Since OVL-R147 the default follows from the source's stop IDs, and
+the pins hold it when the names of a node's stops change. `group_key` embeds F# strings (section 4.2).
 
 ### 2.5 Output relative to the base
 
@@ -2131,8 +2130,9 @@ publishes from it (serving §2).
 length depends on the GVD window (46 bytes for GVD 2026), so the same calendar hashes differently
 in another window and differently from `jr_model::DateSet::to_bytes` (fixed 48 bytes).
 
-A source with `native_ids` (DELFI, OVL-R145) names its trips, stop places, routes and agencies
-itself instead.
+This table records the reference. The rewrite publishes none of these `overlay:` IDs: trips are
+named by OVL-R146, posts, stop places, routes and agencies by OVL-R147, and those of a source with
+`native_ids` (DELFI) by OVL-R145.
 
 | ID | Format | Hashed text | Kind |
 |---|---|---|---|
@@ -2173,8 +2173,8 @@ The key therefore embeds: the namespacing of R012, the `group:` prefixes of R016
 choice of grouping column, `split_flat_groups_by_name`, and `normalizeName`'s .NET
 `ToLowerInvariant` + `Char.IsLetterOrDigit` (UTF-16) semantics. The default `place_id` is
 `sha16(group_key)`. Either the Rust key builder reproduces these strings exactly, or the 119 rows
-are migrated (re-keyed) in the same change; the `place_id` values themselves are public and must
-not change.
+are migrated (re-keyed) in the same change. (The rewrite kept the keys. The `place_id`s were
+replaced once, by OVL-R147.)
 
 ### 4.3 Places where an ID or string is parsed
 
@@ -2230,7 +2230,7 @@ IDS JMK keep their defaults:
 - it owns no national line (`authority.national_lines = false`, OVL-R137; default on);
 - it publishes trip keys only (`published_keys = ["trip"]`, OVL-R138; default every kind);
 - it names what it adds after its own stops, lines and trips (`native_ids`, OVL-R145; default
-  the hashed IDs of section 4);
+  OVL-R146 and OVL-R147);
 - it compares stop names with their diacritics folded (`stops.fold_diacritics`, OVL-R139;
   default as written);
 - it reads as the national timetable does: the cross-border bus colours on its routes, which
@@ -2749,7 +2749,7 @@ all of the first four items by construction.
 #### OVL-R145 A source asking for it names what it adds after its own stops, lines and trips
 
 - **What**: with `native_ids` in the profile, what the source adds is named after its own
-  identifiers under its `key_namespace` (`identity::native`) instead of by hash (section 4):
+  identifiers under its `key_namespace` (`identity::native`) instead of by OVL-R146 and R147:
   - a stop place `delfi:stop:<DHID station>`, the first three parts of a DHID
     (`de:09372:1457` of `de:09372:1457:2:1a_G`; DELFI's trailing `_G` marks are dropped). Any
     other stop ID stands for itself. The stops of one DHID station are one stop group (R039)
@@ -2762,11 +2762,68 @@ all of the first four items by construction.
   Where several trips of a route share a number, each takes its departure at the first stop
   (`delfi:trip:U28:028004:1044`), which also stands for a missing number. Trips still alike and
   further routes of one number are counted `~2`, `~3` in the order of the feed's IDs.
-- **Where**: `crates/jr-overlay/src/prepare/own_ids.rs`; grouping in `prepare/groups.rs`, places
-  in `prepare/native.rs`.
+- **Where**: `crates/jr-overlay/src/prepare/naming.rs`; grouping in `prepare/groups.rs`.
 - **Why**: DELFI numbers its trip IDs anew with every release but not its stops, lines and trips,
   and a person can read those. Before, each stand was a stop place of its own.
 - **Pinned by**: `ovl_r145_*`, `the_native_scheme_names_*`.
 - **Constants**: serving contract 5.7 allows the `delfi:` prefix; `native_ids` (default off; on in `policy/overlay/delfi.toml`); needs
   `authority.national_lines = false`.
+- **Diagnostic**: none.
+
+#### OVL-R146 Overlay trips are named after the source's trips, never after their days
+
+- **What**: the days of a national trip that a source trip states split off under
+  `<trip>:<namespace>:<name>` (`jdf:trip:100291:261213:45:pid:991_11915_260207`), also when they
+  are all its days; the days no source states keep the trip's own ID. A trip only the source has is
+  `<namespace>:trip:<name>`. The name is the operator's line and course where the profile has a
+  crosswalk (R019; `jdf:trip:737006:261213:4092:ids-jmk:6:4092`, `ids-jmk:trip:9:5257`), else the
+  source's `trip_id`. A trip the crosswalk lacks has only the 8 hex below.
+
+  Trips of one name that differ each take 8 hex of what differs behind the name: the parts of a
+  national trip of their stops and times, added trips of everything published of them (stops,
+  times, boarding rules, headsigns, accessibility, and the trips their block links them to).
+  Those that do not differ are one trip, whatever days they run; each member keeps the keys of
+  its own days.
+- **Where**: the names in `crates/jr-overlay/src/prepare/naming.rs`, the formats in
+  `jr_model::identity::overlay`; used by `projection/slices.rs` (R087) and `additions.rs` (R090).
+  Whether two added trips differ is decided on `additions::Content`, the only thing the batch
+  publishes them from.
+- **Why**: the reference hashed the days into the ID. A regional export covers a window that moves
+  with every release, so between the releases of 2026-12-17 and 2026-12-21 97 % of the national
+  trips PID states changed their ID, and a router on the older feed lost their realtime. PID keeps
+  99.9 % of its trip IDs over that time. IDS JMK renumbers its trips in every export and gives old
+  numbers to other trips, but keeps 99.96 % of its lines and courses.
+- **Pinned by**: `ovl_r146_*`, `the_overlay_scheme_names_what_a_source_runs_after_its_own_trips`.
+- **Constants**: serving contract 5.8 allows the `pid:` and `ids-jmk:` prefixes and no longer
+  `overlay:`.
+- **Diagnostic**: none.
+
+#### OVL-R147 A source's stops, routes and agencies are published under its own IDs
+
+- **What**: under the source's `key_namespace`:
+  - a boarding point `pid:stop:<stop_id>` (`pid:stop:U1000Z1`); one that several sources share
+    (R079) is named after the first of its stops by source and ID;
+  - a stop place the registry does not pin `<ns>:stop:<parent station>`, or for a flat group
+    `<ns>:stop:<group key>` (PID's ASW node, `pid:stop:1040`). Where groups of several names share
+    the key, the group's first stop ID follows (`pid:stop:20001:U20001Z1`); where the key is a
+    stop's own ID, `place` does;
+  - a route `<ns>:route:<route_id>`, followed by the national line it runs for, if any
+    (`pid:route:L894:101094`); an agency `<ns>:agency:<agency_id>`.
+- **Where**: `crates/jr-overlay/src/prepare/naming.rs`.
+- **Why**: hashes of these identifiers were as stable but told a reader nothing.
+- **Pinned by**: `ovl_r047_r048_*`, `ovl_r079_r081_*`, `ovl_r059_*`,
+  `the_overlay_scheme_names_what_a_source_runs_after_its_own_trips`.
+- **Constants**: none.
+- **Diagnostic**: none.
+
+#### OVL-R148 Blocks that link the same added trips are one
+
+- **What**: blocks of one source that link the same added trips (alike in everything published but
+  their days) are published as one, under the ID of the first.
+- **Where**: `crates/jr-overlay/src/projection/blocks.rs`.
+- **Why**: IDS JMK gives one chain of trips another `block_id` for every calendar and numbers the
+  blocks anew in every export. On 2026-12-21 that held for some 2,000 of its courses. Their trips
+  are one trip for all their days (R146), so their block has to be one too.
+- **Pinned by**: `ovl_r146_added_trips_of_one_course_are_one_unless_something_published_differs`.
+- **Constants**: none.
 - **Diagnostic**: none.

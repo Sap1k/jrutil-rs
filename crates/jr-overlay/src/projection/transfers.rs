@@ -96,11 +96,11 @@ pub fn build(
                 bindings_of.entry(binding.trip).or_default().push(index);
             }
         }
-        let mut addition_of: HashMap<u32, usize> = HashMap::new();
+        let mut addition_of: HashMap<u32, (usize, jr_model::DateSet)> = HashMap::new();
         for (index, addition) in context.additions.iter().enumerate() {
-            for &(s, trip) in &addition.members {
+            for &(s, trip, dates) in &addition.members {
                 if s == source_index {
-                    addition_of.insert(trip, index);
+                    addition_of.insert(trip, (index, dates));
                 }
             }
         }
@@ -118,9 +118,9 @@ pub fn build(
                     found.push((context.outputs[output].trip, dates));
                 }
             }
-            if let Some(&addition) = addition_of.get(&trip) {
+            if let Some(&(addition, dates)) = addition_of.get(&trip) {
                 let output = &context.outputs[context.of_addition[addition]];
-                found.push((output.trip, context.additions[addition].dates));
+                found.push((output.trip, dates));
             }
             found
         };

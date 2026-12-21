@@ -206,7 +206,7 @@ pub fn generic_profile(extra: &str) -> SourceProfile {
     profile(&format!(
         r#"
 source_id = "test-gtfs"
-key_namespace = "test"
+key_namespace = "pid"
 maximum_snapshot_skew_days = 7
 [routes]
 excluded_route_types = [2]

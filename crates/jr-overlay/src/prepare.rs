@@ -14,8 +14,8 @@ mod grid;
 mod groups;
 mod hooks;
 mod names;
+mod naming;
 mod native;
-mod own_ids;
 mod report;
 mod routes;
 mod signature;
@@ -33,6 +33,7 @@ pub use calendar::{DAY, feed_window, services};
 pub use context::OVL_R046;
 pub use hooks::{CrosswalkRow, crosswalk};
 pub use names::Names;
+pub use naming::TripName;
 pub use native::{OVL_R047, OVL_R141};
 pub use routes::labels_compatible;
 pub(crate) use signature::present as signature_present;
@@ -57,7 +58,7 @@ const MODULE_RULES: &[&[Rule]] = &[
     stops::RULES,
     context::RULES,
     native::RULES,
-    own_ids::RULES,
+    naming::RULES,
     signature::RULES,
 ];
 

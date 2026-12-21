@@ -3,15 +3,15 @@
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
-use jr_model::identity::{jdf, native, through_run};
+use jr_model::identity::{jdf, native, overlay, through_run};
 use jr_model::timetable::{
     BindingMethod, Boarding, BoardingPoint, BoardingPointKind, Call, CoordSource, Entity,
     LocationRef, Namespace, Place, PlaceKind, Position, Route, SourceKey, TimetableKind, Transfer,
     TransferKind, Trip, Tristate,
 };
 use jr_model::{
-    BoardingPointId, Coord, DateSet, Diagnostic, Diagnostics, Edit, EditBuilder, OptTime, PlaceId,
-    PublicId, RouteId, ServiceTime, Severity, Timetable, TripId,
+    BoardingPointId, Coord, Diagnostic, Diagnostics, Edit, EditBuilder, OptTime, PlaceId, PublicId,
+    RouteId, ServiceTime, Severity, Timetable, TripId,
 };
 
 use jr_formats::gtfs::{self, Feed};
@@ -274,49 +274,43 @@ fn transfer(
     })
 }
 
-/// R003: every part but one splits off; the trip keeps the unpaired days, or else the first
-/// part. Returns each part's trip and public ID.
+/// What tells a trip's parts apart (R003): the foreign legs' stop names and times.
+fn variant(chain: &Chain, legs: &[Leg<'_>]) -> String {
+    let time = |seconds: Option<i32>| seconds.map_or_else(String::new, |s| s.to_string());
+    let calls = chain.legs.iter().flat_map(|&leg| &legs[leg].calls);
+    overlay::variant(calls.flat_map(|call| {
+        [
+            call.name.to_owned(),
+            time(call.arrival),
+            time(call.departure),
+        ]
+    }))
+}
+
+/// R003: every part splits off; the trip keeps the unpaired days. Returns each part's trip.
 fn split(
     builder: &mut EditBuilder<'_>,
     trip: &Trip,
     national: &National,
     list: &[Part],
-) -> Vec<(TripId, PublicId)> {
-    let paired = list
-        .iter()
-        .fold(DateSet::EMPTY, |all, part| all | part.dates);
-    let rest = national.dates - paired;
+    variants: &[Option<String>],
+) -> Vec<TripId> {
+    let mut rest = national.dates;
     let mut handles = Vec::with_capacity(list.len());
-    for (index, part) in list.iter().enumerate() {
-        if index == 0 && rest.is_empty() {
-            if list.len() > 1 {
-                let service = builder.service(part.dates);
-                builder.push(
-                    R003,
-                    Edit::SetTripService {
-                        trip: national.trip,
-                        service,
-                    },
-                );
-            }
-            handles.push((national.trip, trip.id.clone()));
-        } else {
-            let id = through_run::part(&trip.id, &part.dates);
-            let service = builder.service(part.dates);
-            let copy = builder.split_trip(R003, national.trip, id.clone(), service);
-            handles.push((copy, id));
-        }
+    for (part, variant) in list.iter().zip(variants) {
+        rest = rest - part.dates;
+        let id = through_run::part(&trip.id, variant.as_deref());
+        let service = builder.service(part.dates);
+        handles.push(builder.split_trip(R003, national.trip, id, service));
     }
-    if !rest.is_empty() {
-        let service = builder.service(rest);
-        builder.push(
-            R003,
-            Edit::SetTripService {
-                trip: national.trip,
-                service,
-            },
-        );
-    }
+    let service = builder.service(rest);
+    builder.push(
+        R003,
+        Edit::SetTripService {
+            trip: national.trip,
+            service,
+        },
+    );
     handles
 }
 
@@ -337,8 +331,12 @@ pub(super) fn add(
             continue;
         }
         let trip = &t.trips[national.trip];
-        let handles = split(builder, trip, national, list);
-        for (part, (handle, id)) in list.iter().zip(handles) {
+        let variants: Vec<Option<String>> = list
+            .iter()
+            .map(|part| (list.len() > 1).then(|| variant(&paired.chains[part.chain], legs)))
+            .collect();
+        let handles = split(builder, trip, national, list, &variants);
+        for ((part, handle), variant) in list.iter().zip(handles).zip(&variants) {
             let chain = &paired.chains[part.chain];
             // R004.
             let gone: Vec<i32> = match chain.side {
@@ -357,7 +355,7 @@ pub(super) fn add(
             );
             // R005 and R007: the legs in running order, numbered by changes from the join.
             let join = &trip.calls[national.join];
-            let joining_id = through_run::trip(&id, &run.foreign.route);
+            let joining_id = through_run::trip(&trip.id, &run.foreign.route, variant.as_deref());
             let service = builder.service(part.dates);
             let mut added = Vec::with_capacity(chain.legs.len());
             for (index, &leg) in chain.legs.iter().enumerate() {

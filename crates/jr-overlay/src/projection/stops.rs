@@ -22,8 +22,7 @@ pub const OVL_R078: Rule = Rule {
 /// An accepted, placed source stop is published as its place itself when it is a station
 /// (`location_type 1`) or the source lacks `boarding_points` or `call_boarding_points`;
 /// otherwise as a post: one post shared by every source whose stops have one place and one
-/// platform code (`identity::overlay::shared_post`) when more than one source does, else the
-/// source's own post (`identity::overlay::post`).
+/// platform code when more than one source does, else the source's own post (IDs by R147).
 ///
 /// BASE_PLAN 14: the overlay "resolves or creates the post, binds the source post ID".
 pub const OVL_R079: Rule = Rule {
@@ -86,6 +85,14 @@ pub struct Stops {
 impl Stops {
     pub fn out(&self, source: u32, stop: u32) -> Option<OutStop> {
         self.out[source as usize][stop as usize]
+    }
+
+    /// The public ID a stop is published under.
+    pub fn id(&self, prepared: &Prepared<'_>, stop: OutStop) -> PublicId {
+        match stop {
+            OutStop::Post(post) => self.posts[post as usize].id.clone(),
+            OutStop::Place(place) => place_public_id(prepared, place),
+        }
     }
 
     pub fn place_of(&self, stop: OutStop) -> OutPlace {
@@ -210,13 +217,19 @@ pub fn accepted(prepared: &Prepared<'_>, authority: &Authority, matches: &Matche
             }
         }
     }
+    let post_id = |source: u32, stop: u32| {
+        let source = &prepared.sources[source as usize];
+        source
+            .naming
+            .post(&source.feed.stops[stop as usize].stop_id)
+    };
     let mut posts: Vec<Post> = Vec::new();
     let mut shared_post: HashMap<(String, String), u32> = HashMap::new();
     for (at, (_, source, stop, place)) in candidates.iter().enumerate() {
         let post = match shared_of.get(&at) {
             Some(key) => *shared_post.entry(key.clone()).or_insert_with(|| {
                 posts.push(Post {
-                    id: overlay::shared_post(&place_public_id(prepared, *place), &key.1),
+                    id: post_id(*source, *stop),
                     place: *place,
                     stop: (*source, *stop),
                     members: Vec::new(),
@@ -224,9 +237,8 @@ pub fn accepted(prepared: &Prepared<'_>, authority: &Authority, matches: &Matche
                 (posts.len() - 1) as u32
             }),
             None => {
-                let s = &prepared.sources[*source as usize];
                 posts.push(Post {
-                    id: overlay::post(s.source_id(), &s.feed.stops[*stop as usize].stop_id),
+                    id: post_id(*source, *stop),
                     place: *place,
                     stop: (*source, *stop),
                     members: Vec::new(),

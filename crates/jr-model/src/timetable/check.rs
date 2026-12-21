@@ -9,7 +9,7 @@ use std::fmt;
 
 use crate::geo::Coord;
 use crate::handle::Handle;
-use crate::identity::{Feed, PublicId};
+use crate::identity::PublicId;
 use crate::time::ServiceTime;
 use crate::timetable::{
     BoardingPointKind, Entity, LocationRef, Position, RestrictionScope, Scope, Timetable,
@@ -91,7 +91,7 @@ impl Checker<'_> {
         for (relation, ids) in groups {
             let mut seen = BTreeSet::new();
             for id in ids {
-                if !has_feed_prefix(t.feed, id) {
+                if !t.feed.issues(id.as_str()) {
                     self.report(id, format!("{relation} ID lacks the feed prefix"));
                 }
                 if !seen.insert(id) {
@@ -318,15 +318,4 @@ impl Checker<'_> {
             }
         }
     }
-}
-
-/// In the road feed `overlay:` marks what a regional overlay added, `delfi:` what DELFI did
-/// (`identity::native`).
-fn has_feed_prefix(feed: Feed, id: &PublicId) -> bool {
-    let rest = |prefix: &str| {
-        id.as_str()
-            .strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with(':'))
-    };
-    rest(feed.prefix()) || (feed == Feed::Jdf && (rest("overlay") || rest("delfi")))
 }

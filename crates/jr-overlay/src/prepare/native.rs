@@ -4,15 +4,15 @@ use std::collections::HashMap;
 
 use jr_formats::geodata::registry::OverlayPlace;
 use jr_geo::towns::TownPositions;
-use jr_model::identity::{native, overlay};
 use jr_model::{PlaceId, Rule, Timetable};
 
+use super::naming;
 use super::source::{MatchMethod, NativePlace, PlaceRef, PreparedSource, StopMatch};
 
 /// For every eligible trip in one of the profile's source-native modes running in the horizon,
 /// each call whose stop group is still unplaced places the group at a stop place of the source's
-/// own: the registry's pinned place for the group's key (section 4.2) if there is one, else
-/// `identity::overlay::stop_place` of the key. This happens whether or not the trip is later
+/// own: the registry's pinned place for the group's key (section 4.2) if there is one, else a
+/// place named by R147 (or R145). This happens whether or not the trip is later
 /// projected; a place no output call uses is not published.
 ///
 /// Stop places only the source knows, for trips it may run on its own.
@@ -71,17 +71,10 @@ pub fn native_places(
         _ => None,
     };
     // R145: stations the base already has from the same feed (a through run's).
-    let namespace = &source.profile.key_namespace;
-    let prefix = format!("{namespace}:");
-    let in_base: HashMap<&str, PlaceId> = if source.own_ids.is_some() {
-        base.places
-            .iter()
-            .filter(|(_, place)| place.id.as_str().starts_with(&prefix))
-            .map(|(id, place)| (place.id.as_str(), id))
-            .collect()
-    } else {
-        HashMap::new()
-    };
+    let places = base.places.iter();
+    let in_base: HashMap<&str, PlaceId> =
+        places.map(|(id, place)| (place.id.as_str(), id)).collect();
+    let own_places = naming::places(source);
     let native_modes = &source.profile.authority.source_native_modes;
     for trip_index in 0..source.trips.len() {
         let trip = &source.trips[trip_index];
@@ -100,13 +93,7 @@ pub fn native_places(
             }
             let stop_group = &source.groups[group as usize];
             let key = stop_group.registry_key(&source_id);
-            let id = if source.own_ids.is_none() {
-                overlay::stop_place(&source_id, &key)
-            } else if stop_group.parent {
-                native::place(namespace, &stop_group.local_id)
-            } else {
-                native::place(namespace, &source.feed.stops[stop as usize].stop_id)
-            };
+            let id = own_places[group as usize].clone();
             if let Some(&place) = in_base.get(id.as_str()) {
                 source.groups[group as usize].matched = Some(StopMatch {
                     target: PlaceRef::Base(place),

@@ -6,7 +6,6 @@ mod silence;
 
 use std::collections::BTreeMap;
 
-use jr_model::identity::overlay;
 use jr_model::{DateSet, Diagnostic, Diagnostics, PublicId, RouteId, Rule, Severity};
 
 use crate::prepare::{Prepared, PreparedSource, SourceTrip};
@@ -34,7 +33,7 @@ pub const OVL_R058: Rule = Rule {
 };
 
 /// The route an authority trip runs on: its one direct route when of the same mode; a derived
-/// route of the source (`identity::overlay::route`) when that one route is of a compatible but
+/// route of the source (`identity::overlay::route`, R147) when that one route is of a compatible but
 /// different mode, or else when the trip's mode is source-native; otherwise none, and the
 /// line's dates are blocked (`trip_set_authority_withheld`).
 ///
@@ -131,8 +130,7 @@ pub struct DerivedRoute {
     /// Index into the source's `routes`.
     pub route: u32,
     pub line: AuthorityLine,
-    /// `identity::overlay::route` of the source route and the line (a source-route line hashes
-    /// as `source:<source>:<route>`, the F# pseudo-line, so the ID is unchanged).
+    /// `identity::overlay::route` of the source route and its national line, if any (R147).
     pub id: PublicId,
 }
 
@@ -191,16 +189,12 @@ impl Authority {
             .copied()
             .unwrap_or_default()
     }
-}
 
-/// The text a line stands as in a derived route's ID.
-fn line_text(source: &PreparedSource<'_>, line: &AuthorityLine) -> String {
-    match line {
-        AuthorityLine::National(line) => line.to_string(),
-        AuthorityLine::SourceRoute { route, .. } => {
-            let feed_route =
-                &source.feed.routes[source.routes[*route as usize].feed_index as usize];
-            format!("source:{}:{}", source.source_id(), feed_route.route_id)
+    /// The public ID of a target route.
+    pub fn route_id<'t>(&'t self, prepared: &'t Prepared<'_>, route: TargetRoute) -> &'t PublicId {
+        match route {
+            TargetRoute::Base(route) => &prepared.base.timetable.routes[route].id,
+            TargetRoute::Derived(index) => &self.derived_routes[index as usize].id,
         }
     }
 }
@@ -432,15 +426,11 @@ fn derive(
     trip: &SourceTrip,
     line: &AuthorityLine,
 ) -> TargetRoute {
-    let feed_route = &source.feed.routes[source.routes[trip.route as usize].feed_index as usize];
-    let id = match &source.own_ids {
-        Some(own) => own.routes[trip.route as usize].clone(),
-        None => overlay::route(
-            source.source_id(),
-            &feed_route.route_id,
-            &line_text(source, line),
-        ),
+    let national = match line {
+        AuthorityLine::National(line) => Some(&**line),
+        AuthorityLine::SourceRoute { .. } => None,
     };
+    let id = source.naming.route(trip.route, national);
     let next = result.derived_routes.len() as u32;
     let slot = *index.entry(id.to_string()).or_insert_with(|| {
         result.derived_routes.push(DerivedRoute {

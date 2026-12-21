@@ -61,7 +61,9 @@ pub const R002: Rule = Rule {
 };
 
 /// The days a national trip has no partner keep the whole national trip: the paired days
-/// split off. A day the foreign feed covers is a warning; a day past its window is expected.
+/// split off, under a name that does not depend on them (`identity::through_run::part`; the
+/// foreign feed's window moves with every release). A day the foreign feed covers is a warning;
+/// a day past its window is expected.
 pub const R003: Rule = Rule {
     id: "THRU-R003",
     summary: "unpaired days keep the whole national trip",

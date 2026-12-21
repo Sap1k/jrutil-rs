@@ -87,7 +87,7 @@ fn thru_r002_the_same_run_twice_on_a_day_is_one_partner() {
     let (t, summary, diagnostics) = applied(&line.base.t, &feed);
     assert_eq!(codes(&diagnostics, "through_run_ambiguous"), 0);
     assert_eq!(summary.added_trips, 1);
-    let part = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
+    let part = ids::part(&line.base.t.trips[line.outward].id, None);
     assert_eq!(running(&t, trip(&t, part.as_str())), days(0..28));
 }
 
@@ -222,8 +222,8 @@ fn thru_r007_a_run_split_abroad_pairs_as_two_legs_with_a_timed_change() {
         (1, 2, 1)
     );
     assert_eq!(codes(&diagnostics, "through_run_change"), 1);
-    let part = ids::part(&line.base.t.trips[line.outward].id, &days(0..28));
-    let joining = ids::trip(&part, "360");
+    let part = ids::part(&line.base.t.trips[line.outward].id, None);
+    let joining = foreign_part(&part);
     let first = trip(&t, joining.as_str());
     let second = trip(&t, ids::leg(&joining, 1).as_str());
     assert_eq!(running(&t, second), days(0..28));

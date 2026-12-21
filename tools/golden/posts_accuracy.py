@@ -26,9 +26,14 @@ Needs pyarrow (the Oběhy environment has it: `uv run python posts_accuracy.py .
 
 import collections
 import math
+import re
 import sys
 
 import pyarrow.parquet as pq
+
+# What a regional feed states is named under its key namespace (OVL-R146, OVL-R147).
+REGIONAL = ("pid:", "ids-jmk:")
+STATED = re.compile(":(?:pid|ids-jmk):")
 
 
 def locations(package):
@@ -66,11 +71,11 @@ def labels(overlay):
     positions = locations(overlay)
     found, clashing = {}, set()
     for trip, sequence, place, post in calls(overlay):
-        if not post or not post.startswith("overlay:") or post not in positions:
+        if not post or not post.startswith(REGIONAL) or post not in positions:
             continue
         if not trip.startswith("jdf:trip:"):
             continue
-        key = (trip.split(":overlay:")[0], sequence, place)
+        key = (STATED.split(trip)[0], sequence, place)
         if found.setdefault(key, post) != post:
             clashing.add(key)
     for key in clashing:

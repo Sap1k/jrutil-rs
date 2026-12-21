@@ -15,7 +15,7 @@ use super::base::BaseView;
 use super::calendar::{self, DAY, OVL_R056};
 use super::columns::{StopColumns, TripColumns};
 use super::hooks::{self, CrosswalkRow};
-use super::own_ids::OwnIds;
+use super::naming::Naming;
 use crate::profile::{RouteTier, SourceProfile};
 
 /// A source route enters unless its `route_type` is one the profile excludes or its mode is one
@@ -106,6 +106,9 @@ pub struct StopGroup {
     pub local_id: Box<str>,
     /// Grouped by a parent station.
     pub parent: bool,
+    /// What the group is of: the parent station's stop ID, or a flat group's key (R016), which
+    /// groups split by name share.
+    pub key: Box<str>,
     /// Member stops (indexes into the feed's stops), in feed order.
     pub members: Vec<u32>,
     /// The representative's `stop_name`: the parent station's, else the first member's.
@@ -191,7 +194,7 @@ pub struct SourceCall {
 pub struct NativePlace {
     /// Index into [`PreparedSource::groups`].
     pub group: u32,
-    /// `identity::overlay::stop_place` of the group's registry key, or the source's own (R145).
+    /// Its ID by R147 (R145 for a source with `native_ids`).
     pub id: PublicId,
     /// The registry's pinned place ID, where the registry pins the group.
     pub pinned: Option<Box<str>>,
@@ -239,8 +242,8 @@ pub struct PreparedSource<'a> {
     pub post_keys: Vec<Option<Box<str>>>,
     pub inferences: Vec<ContextInference>,
     pub native_places: Vec<NativePlace>,
-    /// R145, for a source that names what it adds itself.
-    pub own_ids: Option<OwnIds>,
+    /// What it is named in the IDs (R145, R146, R147).
+    pub naming: Naming,
     /// R020.
     pub window: Option<(Date, Date)>,
     /// R019.
@@ -393,14 +396,14 @@ pub fn read<'a>(
         post_keys,
         inferences: Vec::new(),
         native_places: Vec::new(),
-        own_ids: None,
+        naming: Naming::default(),
         window,
         crosswalk,
         folded_trips: 0,
         folded_days_lost: 0,
     };
     source.group_of_stop = vec![None; source.feed.stops.len()];
-    source.own_ids = profile.native_ids.then(|| super::own_ids::own_ids(&source));
+    source.naming = Naming::of(&source);
     source
 }
 

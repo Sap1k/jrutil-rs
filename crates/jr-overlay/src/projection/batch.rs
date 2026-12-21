@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use jr_model::identity::{jdf, native, overlay};
+use jr_model::identity::jdf;
 use jr_model::timetable::{
     Agency, BindingMethod, BoardingPoint, BoardingPointKind, Call, CoordSource, Entity, Mode,
     Namespace, Place, PlaceKind, Position, Route, SourceKey, TimetableKind, Trip, Tristate, Zone,
@@ -22,7 +22,7 @@ use super::summary::Summary;
 use super::{keys, transfers};
 use crate::PASS;
 use crate::authority::{Authority, TargetRoute};
-use crate::gtfs_codes::{boarding, tristate};
+use crate::gtfs_codes::tristate;
 use crate::matching::Matches;
 use crate::prepare::{MatchMethod, PlaceRef, Prepared};
 use crate::profile::Capability;
@@ -274,7 +274,7 @@ pub fn build(
         }
     }
     for addition in additions {
-        if let TargetRoute::Derived(index) = addition.target {
+        if let TargetRoute::Derived(index) = addition.content.route {
             used_derived.insert(index);
         }
         let source = &prepared.sources[addition.source as usize];
@@ -316,11 +316,7 @@ pub fn build(
                     .iter()
                     .find(|a| a.agency_id.as_deref().unwrap_or("") == &*agency_key)
                     .or(source.feed.agencies.first());
-                let id = if source.own_ids.is_some() {
-                    native::agency(&source.profile.key_namespace, &agency_key)
-                } else {
-                    overlay::agency(source.source_id(), &agency_key)
-                };
+                let id = source.naming.agency(&agency_key);
                 if let Some(stated) = row.and_then(|a| a.agency_timezone.as_deref())
                     && !CZECH_TIME.contains(&stated)
                 {
@@ -694,7 +690,7 @@ pub fn build(
             ));
             of_base.entry(index).or_default().push(outputs.len() - 1);
         }
-        if plan.split() {
+        if plan.split() && !plan.keeps_base() {
             b.push(
                 super::slices::OVL_R087,
                 jr_model::Edit::SetTripService {
@@ -709,49 +705,34 @@ pub fn build(
     let mut of_addition = Vec::with_capacity(additions.len());
     for (index, addition) in additions.iter().enumerate() {
         let source = &prepared.sources[addition.source as usize];
-        let source_trip = &source.trips[addition.trip as usize];
-        let feed_trip = &source.feed.trips[source_trip.feed_index as usize];
-        let source_calls = source.trip_calls(source_trip);
-        let ordered = source_calls
-            .windows(2)
-            .all(|w| matches!((w[0].sequence, w[1].sequence), (Some(a), Some(b)) if a < b));
-        let mut calls = Vec::with_capacity(source_calls.len());
-        for (ordinal, call) in source_calls.iter().enumerate() {
-            let stop = stops
-                .out(addition.source, call.stop)
-                .expect("projected calls are placed");
-            let row = source.feed.stop_times.get(call.row as usize);
-            let stop_headsign = addition.stop_headsigns[ordinal]
-                .as_deref()
-                .map(|h| b.string(h));
-            calls.push(Call {
-                place: handles.place(stops.place_of(stop)),
-                boarding_point: handles.point(stop),
+        let content = &addition.content;
+        let calls: Vec<Call> = content
+            .calls
+            .iter()
+            .map(|call| Call {
+                place: handles.place(stops.place_of(call.stop)),
+                boarding_point: handles.point(call.stop),
                 track: None,
                 route_stop: None,
-                arrival: time(call.arrival.filter(|&a| a >= 0)),
-                departure: time(call.departure.filter(|&d| d >= 0)),
-                sequence: if ordered {
-                    call.sequence.unwrap_or(0)
-                } else {
-                    ordinal as i32 + 1
-                },
-                stop_headsign,
+                arrival: time(call.arrival),
+                departure: time(call.departure),
+                sequence: call.sequence,
+                stop_headsign: call.headsign.as_deref().map(|h| b.string(h)),
                 line: None,
                 zones: None,
                 kilometre: None,
-                pickup: boarding(row.pickup_type),
-                dropoff: boarding(row.drop_off_type),
+                pickup: call.pickup,
+                dropoff: call.dropoff,
                 passenger: true,
-                timepoint: row.timepoint != Some(0),
-            });
-        }
-        let route = handles.route(addition.target);
+                timepoint: call.timepoint,
+            })
+            .collect();
+        let route = handles.route(content.route);
         let service = b.service(addition.dates);
-        let headsign = addition.headsign.as_deref().map(|h| b.string(h));
-        let short_name = feed_trip.trip_short_name.as_deref().map(|s| b.string(s));
-        let block = feed_trip
-            .block_id
+        let headsign = content.headsign.as_deref().map(|h| b.string(h));
+        let short_name = content.short_name.as_deref().map(|s| b.string(s));
+        let block = addition
+            .block
             .as_deref()
             .map(|block| b.string(&format!("{}:{block}", source.source_id())));
         let handle = b.add_trip(
@@ -760,19 +741,19 @@ pub fn build(
                 id: addition.id.clone(),
                 route,
                 service,
-                direction: feed_trip.direction_id.and_then(|d| u8::try_from(d).ok()),
+                direction: content.direction,
                 headsign,
                 short_name,
                 block,
                 run: None,
-                wheelchair_accessible: tristate(feed_trip.wheelchair_accessible),
-                bikes_allowed: tristate(feed_trip.bikes_allowed),
+                wheelchair_accessible: content.wheelchair,
+                bikes_allowed: content.bikes,
                 shape: None,
                 calls: calls.clone(),
             },
         );
         summary.trips_added += 1;
-        let mut sources: Vec<u32> = addition.members.iter().map(|&(s, _)| s).collect();
+        let mut sources: Vec<u32> = addition.members.iter().map(|&(s, _, _)| s).collect();
         sources.sort_unstable();
         sources.dedup();
         zone_calls(&mut b, handle, &calls, &sources, &mut summary);

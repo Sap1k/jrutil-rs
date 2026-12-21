@@ -81,8 +81,10 @@ Inputs:
 
 - **What**: a national trip's paired days are grouped by the foreign call pattern they pair with
   (stop names and times; DELFI repeats one run under several trip IDs for different weeks). Each
-  group is one part. The trip keeps its unpaired days whole; when it has none it becomes the
-  first part. Every other part is split off under `<trip>:through:<12 hex of its days>`.
+  group is one part, split off under `<trip>:through`; where a trip has several parts, 8 hex of
+  the foreign legs' stop names and times follow (`<trip>:through:<8 hex>`). The trip keeps its
+  unpaired days whole; when it has none it is retired. No name depends on the days, which move
+  with every DELFI release.
 - **Why**: the free DELFI feed covers about four weeks; the national timetable the whole year. A
   day without the foreign part is better served by the whole national trip than by half a run.
 - **Diagnostic**: `through_run_unpaired` (warning) for unpaired days the foreign feed's window
@@ -97,8 +99,8 @@ Inputs:
 
 #### THRU-R005 Adding the foreign part
 
-- **What**: per part, a trip `<part's ID>:<foreign line>` (`jdf:trip:001398:261213:109:360`) on the
-  part's days,
+- **What**: per part, a trip `<national trip>:<foreign line>` (`jdf:trip:001398:261213:109:360`,
+  with the part's 8 hex behind it where the trip has several parts) on the part's days,
   with the foreign trip's calls from its first call to the join or from the join to its last,
   its times as the feed states them (each call both, a missing one the other's, as GTFS needs
   at a trip's ends), the headsign of THRU-R010, its wheelchair and bicycle

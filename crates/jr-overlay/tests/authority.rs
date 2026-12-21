@@ -143,7 +143,7 @@ fn ovl_r059_another_mode_and_source_native_trips_run_on_derived_routes() {
     assert_eq!(result.projections[0].target, TargetRoute::Derived(0));
     assert_eq!(
         result.derived_routes[0].id,
-        overlay::route("test-gtfs", "tb", "100005")
+        overlay::route("pid", "tb", Some("100005"))
     );
     // A tram (source-native in the test profile) of no national line runs on its own route.
     let feed = trip_feed(&profile, &[("tr", "77", 0)], &[("tr", "t1", "")], &ABC, "");
@@ -158,7 +158,7 @@ fn ovl_r059_another_mode_and_source_native_trips_run_on_derived_routes() {
     );
     assert_eq!(
         result.derived_routes[0].id,
-        overlay::route("test-gtfs", "tr", "source:test-gtfs:tr")
+        overlay::route("pid", "tr", None)
     );
 }
 
