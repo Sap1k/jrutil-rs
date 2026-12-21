@@ -1656,6 +1656,23 @@ Hard-coded in `CzRegions.townSynonyms` (R054) and `JdfFixups.mhdTownsJoined` (R0
 - **Why:** a gap-fill row is a reviewer's answer for a stop nothing else places (verdict Q20).
 - **Diagnostic:** `jdf_match_reviewed` (info).
 
+#### JDF-R083 — A reference settles where catalogues disagree
+- **What:** not in F#. Before R048, the exact candidates (R043–R046) of a reference catalogue
+  (`catalogues.reference`: PID), or without any those of OSM, are the reference. A checked row
+  within 100 m of one is confirmed. If any is, checked rows more than 400 m from every reference
+  are dropped; so are rows more than 200 m away whose catalogue has no confirmed row. A place
+  (rows within 150 m) stays if more catalogues state it than have a confirmed row plus one. Post
+  candidates (R066) are narrowed the same way.
+- **Where:** `fix/select.rs::reliable`, used by `select_group` and `fix/posts.rs`.
+- **Why:** a group may be 2 km wide, so one misplaced row put the stop halfway to it:
+  `Moldava,Dol.Moldava` lay 370 m off because one map draws it at `Moldava,u hřiště`. A catalogue
+  with two rows a few hundred metres apart mostly knows two platforms; two catalogues with one row
+  each disagree, and nothing stops halfway. PID comes first because its positions are the best
+  kept. A reference may lack one of two real places, so it does not overrule a clear majority.
+- **Constants:** `catalogues.reference`; `matching.reference_confirms_m`,
+  `reference_contradicts_m`, `reference_settles_m`, `same_place_m`.
+- **Diagnostic:** none.
+
 ## 4. Identity
 
 | Entity | Format / key | Built in | Notes |

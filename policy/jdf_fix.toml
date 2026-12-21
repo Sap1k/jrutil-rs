@@ -13,6 +13,9 @@ home_country = "CZ"
 # national lines placed at the DELFI platforms the same buses call at.
 [catalogues]
 gapfill = ["delfi.csv", "gapfill.csv"]
+# R083: the catalogues trusted over the others and OSM where they place a stop. The second is PID's
+# own map, whose rows R008 may keep in place of equal ones of the first.
+reference = ["PID.csv", "MPVNet_PID.csv"]
 source_prefix = "external:"
 
 # JDF-R009–R013: OSM nodes.
@@ -71,6 +74,16 @@ okres_adjacency_m = 100.0
 okres_border_tolerance_m = 1000.0
 # R048: a candidate group must lie within this radius of its centroid.
 max_group_radius_m = 1000.0
+# R083: a catalogue row this close to a reference stop of the name (of a reference catalogue, else
+# of OSM) is confirmed by it. One farther than `reference_contradicts_m` from every such stop is
+# contradicted; real platforms of one stop lie up to some 350 m apart and the reference may miss
+# one. A row of a catalogue with no confirmed row does not add a platform but disagrees, and
+# `reference_settles_m` is enough. Rows within `same_place_m` state one place.
+reference_confirms_m = 100.0
+reference_contradicts_m = 400.0
+reference_settles_m = 200.0
+same_place_m = 150.0
+
 # R052: slack added to the kilometre difference, in kilometres.
 secondary_km_tolerance = 1.0
 

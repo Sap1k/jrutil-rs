@@ -56,6 +56,8 @@ pub(crate) struct Entry {
     pub country: Option<Box<str>>,
     pub coord: Coord,
     pub class: SourceClass,
+    /// R083: from a reference catalogue.
+    pub reference: bool,
     /// The source label F# wrote to `PolzastZdroj` (`external:{file stem}`, `osm:node:{id}`).
     pub source: Box<str>,
     /// The observation's identity, stable between builds: `osm:node:{id}`, or for a catalogue
@@ -372,6 +374,7 @@ fn catalogue_entries(
         } else {
             SourceClass::Catalogue
         };
+        let reference = file.catalogues.reference.iter().any(|r| &**r == path);
         let source: Box<str> = format!("{}{stem}", file.catalogues.source_prefix).into();
         for row in rows {
             let coord = match (row.latitude, row.longitude) {
@@ -410,6 +413,7 @@ fn catalogue_entries(
                 country: row.country,
                 coord,
                 class,
+                reference,
                 source: source.clone(),
                 observation: catalogue_observation(
                     &file.catalogues.source_prefix,

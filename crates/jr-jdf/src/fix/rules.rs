@@ -485,3 +485,17 @@ pub const R082: Rule = Rule {
     id: "JDF-R082",
     summary: "an otherwise unmatched stop takes its reviewed gap-fill rows",
 };
+
+/// Where catalogues put one name in several places, a reference settles it: PID where it has the
+/// stop, else OSM. A row close to a reference stop confirms that place, and rows away from every
+/// such stop are dropped, unless clearly more catalogues state their place than state the
+/// confirmed one. A catalogue that has a confirmed row too is taken to know another platform, and
+/// only its distant rows are dropped.
+///
+/// A group may be 2 km wide (R048), so one misplaced row put the stop halfway to it:
+/// Moldava,Dol.Moldava lay 370 m off because one map draws it at Moldava,u hřiště. A reference may
+/// lack one of two real places, so it does not overrule a clear majority.
+pub const R083: Rule = Rule {
+    id: "JDF-R083",
+    summary: "catalogue rows away from the reference stop of the name yield to a row close to it",
+};

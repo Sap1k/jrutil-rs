@@ -181,6 +181,59 @@ fn jdf_r047_checked_exact_match_wins_over_an_osm_exact_match() {
     assert_eq!(&*location.source, "external:manual");
 }
 
+/// One map draws the stop 700 m off; OSM confirms the other, and only three maps outvote the two. A
+/// second platform stays when its own map has the confirmed one.
+#[test]
+fn jdf_r083_a_reference_settles_where_catalogues_disagree() {
+    let place = |catalogues: &[(&str, f64)], osm: Option<f64>| {
+        let sources = catalogues
+            .iter()
+            .map(|&(source, lon)| {
+                let row = row("Lhota,škola", 50.15, lon, Some("AA"), Some("CZ"));
+                (source, vec![row])
+            })
+            .collect();
+        let nodes = osm.map(|lon| bus_stop(7, "Lhota,škola", 50.15, lon));
+        let (evidence, _) = evidence_with(sources, nodes.into_iter().collect(), Vec::new());
+        let stops = vec![
+            located(
+                stop(1, "Lhota", Some("škola"), None),
+                Some("AA"),
+                Some("CZ"),
+            ),
+            stop(2, "Nowhere", Some("at all"), None),
+        ];
+        let batch = batch("b", stops, &[(1, vec![at(1, 0), at(2, 5)])]);
+        let fixed = fix(batch, &evidence).0.unwrap();
+        let lon = stop_at(&fixed, 1).location.as_ref().unwrap().coord.lon;
+        ((lon * 1e4).round() / 1e4, fixed.post_candidates.len())
+    };
+    let boards = ("boards.csv", 14.15);
+    let map = ("map.csv", 14.16);
+    // The posts are the confirmed row and the OSM node.
+    assert_eq!(place(&[boards, map], Some(14.1501)), (14.15, 2));
+    assert_eq!(place(&[boards, map], None).0, 14.155);
+    assert_eq!(place(&[boards, map], Some(14.155)).0, 14.155);
+    let (second, third) = (("second.csv", 14.1601), ("third.csv", 14.1602));
+    assert_eq!(place(&[boards, map, second], Some(14.1501)).0, 14.15);
+    assert_eq!(
+        place(&[boards, map, second, third], Some(14.1501)).0,
+        14.1576
+    );
+    let platform = |source| (source, 14.154);
+    assert_eq!(
+        place(&[boards, platform("map.csv")], Some(14.1501)).0,
+        14.15
+    );
+    assert_eq!(
+        place(&[boards, platform("boards.csv")], Some(14.1501)).0,
+        14.152
+    );
+    // PID is trusted over OSM.
+    let pid = ("PID.csv", 14.16);
+    assert_eq!(place(&[boards, pid], Some(14.1501)).0, 14.16);
+}
+
 /// `n.` alone accounts for `nad`, so both names are exact for each other; each stop still takes
 /// its own row, and a name only written the other way is still placed.
 #[test]

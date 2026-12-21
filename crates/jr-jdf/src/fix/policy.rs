@@ -67,6 +67,7 @@ pub struct PolicyFile {
 #[serde(deny_unknown_fields)]
 pub struct Catalogues {
     pub gapfill: Vec<Box<str>>,
+    pub reference: Vec<Box<str>>,
     pub source_prefix: Box<str>,
 }
 
@@ -129,6 +130,10 @@ pub struct Matching {
     pub okres_adjacency_m: f64,
     pub okres_border_tolerance_m: f64,
     pub max_group_radius_m: f64,
+    pub reference_confirms_m: f64,
+    pub reference_contradicts_m: f64,
+    pub reference_settles_m: f64,
+    pub same_place_m: f64,
     pub secondary_km_tolerance: f64,
 }
 

@@ -125,6 +125,7 @@ pub(super) fn entries(
             country,
             coord: node.coord,
             class: SourceClass::Osm,
+            reference: false,
             source: id.clone(),
             observation: id,
             facts: facts(node, policy),

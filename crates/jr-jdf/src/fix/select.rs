@@ -1,11 +1,13 @@
-//! Exact selection (JDF-R043–R049): from a stop's exact candidates to one candidate group and
-//! its position.
+//! Exact selection (JDF-R043–R049, R083): from a stop's exact candidates to one candidate group
+//! and its position.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use jr_geo::plane;
 use jr_geo::stop_index::Candidate;
 use jr_model::Coord;
+use jr_model::geo::distance_m;
 
 use super::evidence::{Evidence, SourceClass};
 use super::policy::Policy;
@@ -181,6 +183,66 @@ pub(crate) fn alike_first(candidates: &[Candidate], entries: Vec<u32>) -> Vec<u3
     if alike.is_empty() { entries } else { alike }
 }
 
+/// R083: `rows` without the catalogue rows that the reference contradicts: the rows of the
+/// reference catalogues, or without any, OSM's stops of the name (`osm`).
+pub(crate) fn reliable(
+    evidence: &Evidence,
+    policy: &Policy,
+    rows: Vec<u32>,
+    osm: &[u32],
+) -> Vec<u32> {
+    let matching = &policy.file.matching;
+    let entry = |id: u32| &evidence.entries[id as usize];
+    let references: Vec<u32> = rows
+        .iter()
+        .copied()
+        .filter(|&id| entry(id).reference)
+        .collect();
+    let references = if references.is_empty() {
+        osm
+    } else {
+        &references
+    };
+    let from_reference = |id: u32| {
+        references
+            .iter()
+            .map(|&reference| distance_m(entry(id).coord, entry(reference).coord))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let checked: Vec<(u32, f64)> = rows
+        .iter()
+        .filter(|&&id| entry(id).class.is_checked())
+        .map(|&id| (id, from_reference(id)))
+        .collect();
+    let sources = |accept: &dyn Fn(u32, f64) -> bool| -> BTreeSet<&str> {
+        let accepted = checked.iter().filter(|&&(id, metres)| accept(id, metres));
+        accepted.map(|&(id, _)| &*entry(id).source).collect()
+    };
+    let confirming = sources(&|_, metres| metres <= matching.reference_confirms_m);
+    if confirming.is_empty() {
+        return rows;
+    }
+    let contradicted = |id: u32, metres: f64| {
+        let limit = if confirming.contains(&*entry(id).source) {
+            matching.reference_contradicts_m
+        } else {
+            matching.reference_settles_m
+        };
+        let there = |other: u32, _| {
+            distance_m(entry(other).coord, entry(id).coord) <= matching.same_place_m
+        };
+        metres > limit && sources(&there).len() <= confirming.len() + 1
+    };
+    let dropped: BTreeSet<u32> = checked
+        .iter()
+        .filter(|&&(id, metres)| contradicted(id, metres))
+        .map(|&(id, _)| id)
+        .collect();
+    rows.into_iter()
+        .filter(|id| !dropped.contains(id))
+        .collect()
+}
+
 /// R047, R048: the checked group, else the OSM group.
 pub(crate) fn select_group(
     evidence: &Evidence,
@@ -191,7 +253,8 @@ pub(crate) fn select_group(
     let (checked, osm): (Vec<u32>, Vec<u32>) = accepted
         .iter()
         .partition(|&&entry| evidence.entries[entry as usize].class.is_checked());
-    valid_group(evidence, policy, alike_first(candidates, checked))
+    let checked = reliable(evidence, policy, alike_first(candidates, checked), &osm);
+    valid_group(evidence, policy, checked)
         .or_else(|| valid_group(evidence, policy, alike_first(candidates, osm)))
 }
 
