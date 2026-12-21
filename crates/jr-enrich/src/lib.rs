@@ -4,5 +4,6 @@
 
 pub mod presentation;
 pub mod rail_coordinates;
+pub mod rail_platforms;
 pub mod route_stops;
 pub mod shapes;

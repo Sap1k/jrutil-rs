@@ -502,6 +502,8 @@ impl Namespace {
     pub const CZPTT_TR: Self = Self(Cow::Borrowed("czptt:tr"));
     pub const SR70: Self = Self(Cow::Borrowed("sr70"));
     pub const SR70_TRACK: Self = Self(Cow::Borrowed("sr70:track"));
+    /// A passenger platform and track as a station board shows them: `<code>:<platform>:<track>`.
+    pub const SR70_BOARD: Self = Self(Cow::Borrowed("sr70:board"));
 
     pub fn as_str(&self) -> &str {
         &self.0

@@ -2,8 +2,8 @@
 //!
 //! The snapshot is what the fetch step leaves: `sources.json` listing every object with its
 //! size and SHA-256, the annual archive (`<year>/annual/JR<year>.zip`), the change objects
-//! (`<year>/changes/<yyyy-mm>/*.xml.zip`, gzip despite the name), `kadr/catalog.json` and
-//! `sr70/SR70.csv`. A build bridging into the next timetable year holds both years' objects. Every object is checked against the manifest before it is read: the
+//! (`<year>/changes/<yyyy-mm>/*.xml.zip`, gzip despite the name), `kadr/catalog.json`,
+//! `sr70/SR70.csv` and, optionally, `sr70/czptt-tracks.csv`. A build bridging into the next timetable year holds both years' objects. Every object is checked against the manifest before it is read: the
 //! compiler builds from pinned inputs or not at all. Messages are decoded in parallel and
 //! returned in manifest order; putting them in application order is the compiler's job.
 
@@ -13,7 +13,7 @@ use std::path::Path;
 
 use jr_czptt::SourceMessage;
 use jr_formats::snapshot::{Manifest, Object, ObjectKind};
-use jr_formats::{archive, czptt, kadr, sr70};
+use jr_formats::{archive, czptt, czptt_tracks, kadr, sr70};
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 
@@ -25,6 +25,9 @@ pub struct Sources {
     pub messages: Vec<SourceMessage>,
     pub catalog: kadr::Catalog,
     pub sr70: Vec<sr70::Row>,
+    /// The CZPTT track → passenger platform and track map (`sr70/czptt-tracks.csv`), when the
+    /// snapshot has one.
+    pub tracks: Option<Vec<czptt_tracks::Row>>,
     /// `(relative path, SHA-256)` of everything read, in path order: the snapshot's identity.
     pub inputs: Vec<(String, String)>,
 }
@@ -32,6 +35,7 @@ pub struct Sources {
 const MANIFEST: &str = "sources.json";
 const CATALOG: &str = "kadr/catalog.json";
 const SR70: &str = "sr70/SR70.csv";
+const TRACKS: &str = "sr70/czptt-tracks.csv";
 
 pub fn load(snapshot: &Path) -> Result<Sources, LoadError> {
     let manifest_text = read_text(&snapshot.join(MANIFEST))?;
@@ -55,6 +59,17 @@ pub fn load(snapshot: &Path) -> Result<Sources, LoadError> {
     let catalog =
         kadr::Catalog::parse(&catalog_text).map_err(|error| invalid(snapshot, CATALOG, error))?;
     let sr70 = sr70::parse(&auxiliary(SR70)?).map_err(|error| invalid(snapshot, SR70, error))?;
+    let tracks = match manifest
+        .auxiliary
+        .iter()
+        .any(|entry| entry.relative_path == TRACKS)
+    {
+        true => Some(
+            czptt_tracks::parse(&auxiliary(TRACKS)?)
+                .map_err(|error| invalid(snapshot, TRACKS, error))?,
+        ),
+        false => None,
+    };
 
     let per_object: Vec<Vec<SourceMessage>> = manifest
         .objects
@@ -81,6 +96,7 @@ pub fn load(snapshot: &Path) -> Result<Sources, LoadError> {
         messages,
         catalog,
         sr70,
+        tracks,
         inputs,
     })
 }

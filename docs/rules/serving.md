@@ -513,6 +513,7 @@ Rows whose namespace is not one of the 14 declared namespaces are dropped silent
 | 8 | `<system>:gtfs_stop_id` | location | mapping `source_stop_id` | `output_stop_id` | package bounds | as row 7 | overlay |
 | 9 | `sr70` | location | `primary_code` of an `operational_points` row with `country_code = "CZ"` and `primary_code` exactly 5 ASCII digits | `"czptt:stop:" + source_location_id` — the stop place if the point is a GTFS station, else the `operational_point` location (rail package: 2,689 stop places, 741 operational points) | package bounds | `identity` | czptt (3,430) |
 | 10 | `sr70:track` | location | `<sr70 code> + ":" + GTFS platform_code` of every GTFS stop whose `parent_station` is a row-9 location and whose `platform_code` is neither `""` nor `"BUS"` | that boarding point (`…:platform:<code>`) | package bounds | `identity` | czptt (3,088) |
+| 10a | `sr70:board` (5.6) | location | `<sr70 code>:<platform>:<track>` as the station board shows them, `-` for a side it does not show | that boarding point (`…:board:<platform>:<track>`) | the station's `sr70` key | `identity` | czptt, `rail_platforms` (CZPTT-R125) |
 | 11 | any non-national namespace from the base package's `source_key` | trip/route/location | base identifier | trip keys: each output trip cut from the base trip (`base_to_output_trips.csv`), validity clipped to `max(from)…min(to)` of key and cut, dropped if empty or the trip is not in the output; route/location keys: kept if the target is in the output | as described | base method | overlay |
 
 `<system>` = source id with a trailing `-gtfs` removed (`pid-gtfs` → `pid`), `sourceNamespace`.
@@ -1660,6 +1661,16 @@ depends on it). "Pinned by" names tests in `jrutil.tests/ServingContractTests.fs
 - Constants: `exc`.
 - Verdict: `replace`: content-derived service id (digest of the `DateSet`) so ids are stable
   across runs; nothing outside the package keys on `service_id`.
+
+**SERVING-R063 A station board's platforms stay with their station**
+- What: a boarding point keyed `sr70:board` is published whenever its place is, even when no
+  published call boards there; its key goes with it.
+- Where: `jr-publish` `write/scope.rs`.
+- Why: CZPTT-R125: realtime sends passengers to platforms the static map could not bind to a
+  CZPTT track; the stop must exist for `assigned_stop_id` to name it.
+- Pinned by: `a_board_platform_no_call_boards_at_is_published_with_its_station`.
+- Constants: `sr70:board`.
+- Verdict: new in the rewrite (contract 5.6).
 
 **SERVING-R062 Sequence ordering contract of the writers**
 - What: `trip_call` and `shape_point` writers require ordinal-sorted input and throw otherwise.

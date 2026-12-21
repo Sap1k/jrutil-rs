@@ -27,7 +27,7 @@ compiler: it reads files it is given, never the network, and the same inputs giv
 The pipeline order is declared once, in `crates/jrutil/src/pipeline.rs`:
 
 ```
-czptt:  compile → coordinates → replacement-bus connections → [regional train keys]
+czptt:  compile → coordinates → [rail platforms] → replacement-bus connections → [regional train keys]
         → route-stop order → [shapes] → publish
 jdf:    read batches → stop matching ┐ (per batch, in parallel)
                         merge ◄──────┘ (in batch-name order; calls only for versions that win)
@@ -39,9 +39,10 @@ jdf:    read batches → stop matching ┐ (per batch, in parallel)
 Stages in brackets run when the build specification asks for them. Regional train keys
 (`[[czptt.train_keys]]`, OVL-R132) give the national trains the trip IDs a regional feed's
 realtime names them by; they come from `jr-overlay`, which owns the regional source profiles.
-Planned and not built: rail platforms, connections from the infrastructure manager's list, a
-foreign rail overlay (`[rail platforms]`, `[connections]`, `[foreign overlay]` after the rail
-coordinates).
+Rail platforms run when the snapshot carries `sr70/czptt-tracks.csv` (CZPTT-R123–R125): calls on
+a mapped CZPTT track board at the passenger platform and track the station board shows.
+Planned and not built: connections from the infrastructure manager's list, a foreign rail
+overlay (`[connections]`, `[foreign overlay]` after the rail coordinates).
 
 ## Crates
 
@@ -142,7 +143,7 @@ against a candidate; the golden overlay ledger (`jdf-overlay.toml`) predates
 | Extension | Reader | Pass |
 |---|---|---|
 | SŽ "Přípoje mezi vlaky" (XLSX) | `jr-formats` connection facts | `connections`: station + train number + dates → connection claims and waiting transfers |
-| Track → platform from OSM | OSM platform and track facts, a reviewed override file | `rail_platforms`: sets `Call::boarding_point`, leaves `Call::track` |
+| Track → platform (built) | `jr-formats` `czptt_tracks`: a reviewed map learned from SŽ station boards (jrunify-ext-geodata `rail/czptt-tracks.csv`) | `rail_platforms`: sets `Call::boarding_point`, leaves `Call::track`; adds the board's platforms keyed `sr70:board` |
 | Post estimator changes | none | `jr-posts` policy and scorer versions, judged on the evidence pack |
 | Foreign rail GTFS | GTFS + a rail source profile, a stop crosswalk | `jr-overlay` with rail matching, extending calls past the border |
 | Something else | a new reader | a new pass emitting existing edits, or a new projection |

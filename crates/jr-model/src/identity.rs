@@ -209,6 +209,16 @@ pub mod czptt {
         station.child(&["platform", subsidiary_code])
     }
 
+    /// A passenger platform and track of a station, as its board shows them: the stop a
+    /// passenger is sent to. A side the board does not show is `-`.
+    pub fn board_point(
+        station: &PublicId,
+        platform: Option<&str>,
+        track: Option<&str>,
+    ) -> PublicId {
+        station.child(&["board", platform.unwrap_or("-"), track.unwrap_or("-")])
+    }
+
     /// Where a rail replacement bus calls at a station.
     pub fn replacement_bus_point(station: &PublicId) -> PublicId {
         station.child(&["platform", "BUS"])
@@ -555,6 +565,14 @@ mod tests {
         assert_eq!(
             czptt::unspecified_point(&station).as_str(),
             "czptt:stop:CZ:54212:unspecified"
+        );
+        assert_eq!(
+            czptt::board_point(&station, Some("1a"), Some("9")).as_str(),
+            "czptt:stop:CZ:54212:board:1a:9"
+        );
+        assert_eq!(
+            czptt::board_point(&station, None, Some("J#4")).as_str(),
+            "czptt:stop:CZ:54212:board:-:J%234"
         );
         assert_eq!(
             czptt::line_route("5007", "3736", 106).as_str(),

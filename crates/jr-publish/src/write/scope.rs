@@ -5,16 +5,18 @@
 //!
 //! - routes, agencies and shapes: those published trips use; route stops: those of published
 //!   routes;
-//! - boarding points: a published call's `boarding_point` or a published transfer's endpoint (a
+//! - boarding points: a published call's `boarding_point`, a published transfer's endpoint or a
+//!   station board's platform and track (`sr70:board`) at a published place (a
 //!   point named only as a call's `track` is not a location);
 //! - places: those a published call, boarding point, route stop or transfer names;
 //! - transfers, assignments, source keys and call keys: those whose trips, routes, places and
 //!   boarding points are all published. A feature or a key stated for a location does not keep
-//!   the location: when nothing calls there any more, they go with it;
+//!   the location (but for `sr70:board`, above): when nothing calls there any more, they go with
+//!   it;
 //! - notes: those a published assignment links.
 
 use jr_model::handle::Handle;
-use jr_model::timetable::{Entity, LocationRef, RestrictionScope, Scope, Trip};
+use jr_model::timetable::{Entity, LocationRef, Namespace, RestrictionScope, Scope, Trip};
 use jr_model::{BoardingPointId, PlaceId, Timetable, TripId};
 
 use super::PublishError;
@@ -107,6 +109,16 @@ impl<'t> Published<'t> {
         for (id, slot) in t.route_stops.iter() {
             if route_stop[id.index()] {
                 place[slot.place.index()] = true;
+            }
+        }
+        // SERVING-R063: a station board's platform and track stays with its station even when
+        // no call boards there; realtime sends passengers to it.
+        for key in &t.keys {
+            if let (true, Entity::BoardingPoint(id)) =
+                (key.namespace == Namespace::SR70_BOARD, key.entity)
+                && place[t.boarding_points[id].place.index()]
+            {
+                boarding_point[id.index()] = true;
             }
         }
         for (id, point) in t.boarding_points.iter() {

@@ -275,6 +275,18 @@ fn identifier_matches(namespace: &str, identifier: &str) -> bool {
         "sr70:track" => identifier.split_once(':').is_some_and(|(code, track)| {
             code.len() == 5 && digits(code) && !track.is_empty() && !track.contains('\n')
         }),
+        "sr70:board" => {
+            let mut parts = identifier.split(':');
+            let code = parts.next().unwrap_or_default();
+            let sides: Vec<&str> = parts.collect();
+            code.len() == 5
+                && digits(code)
+                && sides.len() == 2
+                && sides
+                    .iter()
+                    .all(|side| !side.is_empty() && !side.contains('\n'))
+                && sides != ["-", "-"]
+        }
         "ids-jmk:line_course" => identifier.split_once('/').is_some_and(|(line, course)| {
             !line.is_empty()
                 && !course.is_empty()
@@ -292,7 +304,7 @@ mod tests {
     #[test]
     fn namespace_encodings_follow_the_contract_examples() {
         let contract = crate::contract::contract();
-        assert_eq!(contract.namespaces.len(), 16);
+        assert_eq!(contract.namespaces.len(), 17);
         // The contract's own examples are valid.
         for (name, valid) in [
             ("cis:line", "582492"),
@@ -301,6 +313,8 @@ mod tests {
             ("ids-jmk:line_course", "104/25"),
             ("sr70", "53414"),
             ("sr70:track", "53414:102"),
+            ("sr70:board", "53289:2:3"),
+            ("sr70:board", "33295:-:2"),
             ("czptt:pa", "Pa:0054:KT----18872A:00:2026"),
             ("delfi:gtfs_trip_id", "3495159371"),
         ] {
@@ -314,6 +328,9 @@ mod tests {
             ("ids-jmk:line_course", "104/25/1"),
             ("sr70", "534140"),
             ("sr70:track", "53414:"),
+            ("sr70:board", "53289:2"),
+            ("sr70:board", "53289:-:-"),
+            ("sr70:board", "53289::3"),
             ("pid:gtfs_trip_id", ""),
         ] {
             assert!(!identifier_matches(name, invalid), "{name} {invalid}");

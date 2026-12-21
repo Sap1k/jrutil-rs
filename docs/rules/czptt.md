@@ -2329,6 +2329,43 @@ zone memberships (with calendar), transfers as trip-to-trip facts, per-entity di
   diagnostic shows the day it starts to matter.
 - **Diagnostic:** `czptt_line_version_changes` (warning).
 
+#### CZPTT-R123 — A station board's platforms and tracks
+- **What:** every `confident` and `stub` row of `czptt-tracks.csv` (jrunify-ext-geodata
+  `rail/`, copied into the snapshot as `sr70/czptt-tracks.csv`) whose `sr70` names a stop place
+  keyed `sr70` is one boarding point of that place per distinct (platform, track): kind `Platform`, ID
+  `identity::czptt::board_point` (`<station>:board:<platform>:<track>`, `-` for a side the board
+  does not show), public code `<platform>/<track>` when the board shows both, else the one it
+  shows, no position of its own (the station's applies). A row with neither side, or of another
+  status, is ignored; a row whose station is not in the timetable is diagnosed. Without the file
+  the pass does not run.
+- **Where:** `jr-enrich` `rail_platforms.rs`; read by `jr-formats` `czptt_tracks.rs`.
+- **Why:** SŽ numbers tracks operationally; passengers see the board's own platform and track,
+  often renumbered (Teplice v Čechách: CZPTT 2 is platform 2, track 3). The map is learned from
+  the boards (`rail_tracks.py`) and reviewed; stubs are values boards show that no confident
+  CZPTT track covers, so realtime can still send a passenger there.
+- **Diagnostic:** `czptt_platform_map_station_unknown` (info).
+
+#### CZPTT-R124 — Calls on a mapped CZPTT track
+- **What:** a passenger call whose `track` is the `Track` boarding point (by subsidiary code) of
+  a `confident` row's CZPTT track, and whose `boarding_point` is still that track, boards at the
+  row's platform and track (R123). `Call::track` is left. A transfer that starts or ends at the
+  CZPTT track (R083) moves to the same platform. A mapped CZPTT track the station does
+  not have is diagnosed.
+- **Where:** `jr-enrich` `rail_platforms.rs`.
+- **Why:** a static remap, applied to every call: a train that does not follow the plan is
+  realtime's to correct.
+- **Diagnostic:** `czptt_platform_map_track_unknown` (info).
+
+#### CZPTT-R125 — The `sr70:board` key
+- **What:** each R123 boarding point carries `sr70:board` = `<code>:<platform>:<track>` (`-` for
+  a side not shown, values as the board shows them after folding sectors away), valid as its
+  station's `sr70` key, binding `identity`. It is published with its station even when no call
+  boards there (SERVING-R063).
+- **Where:** `jr-enrich` `rail_platforms.rs`, `jr-publish` `write/scope.rs`.
+- **Why:** realtime builds the same identifier from a board's values to find the stop it sends
+  passengers to (`assigned_stop_id`), without parsing IDs (AGENTS rule 6).
+- **Constants:** contract 5.6 namespace `sr70:board`.
+
 #### Dropped by the rewrite
 - **CZPTT-R048** (edge timing copied across a shared point): dropped: unreachable since parts are
   cut from passenger calls. Adjacent parts share one boundary call, so one side cannot be timed

@@ -23,9 +23,9 @@ use crate::handle::{
 };
 use crate::identity::PublicId;
 use crate::timetable::{
-    Agency, Assignment, BoardingPoint, Call, CallKey, ConnectionClaim, CoordSource, Note, Place,
-    Position, Restriction, Route, RouteStop, Shape, SourceKey, Target, Timetable, Transfer, Trip,
-    TripShape, Violation, Zone,
+    Agency, Assignment, BoardingPoint, Call, CallKey, ConnectionClaim, CoordSource, LocationRef,
+    Note, Place, Position, Restriction, Route, RouteStop, Shape, SourceKey, Target, Timetable,
+    Transfer, Trip, TripShape, Violation, Zone,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -130,6 +130,12 @@ pub enum Edit {
         calls: Vec<(TripId, Vec<Option<RouteStopId>>)>,
     },
     AddTransfer(Transfer),
+    /// Where a transfer starts and ends; `transfer` is its position in the transfer table.
+    SetTransferEnds {
+        transfer: u32,
+        from: Option<LocationRef>,
+        to: Option<LocationRef>,
+    },
     AddKey(SourceKey),
     AddCallKey(CallKey),
 }
@@ -658,6 +664,14 @@ fn apply_one(
         }
         Edit::AddTransfer(transfer) => {
             related.push_transfer(timetable, transfer);
+            Target::Table
+        }
+        Edit::SetTransferEnds { transfer, from, to } => {
+            let row = timetable
+                .transfers
+                .get_mut(transfer as usize)
+                .ok_or("unknown transfer")?;
+            (row.from, row.to) = (from, to);
             Target::Table
         }
         Edit::AddKey(key) => {

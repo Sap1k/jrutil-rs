@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use jr_enrich::{presentation, rail_coordinates, route_stops, shapes};
+use jr_enrich::{presentation, rail_coordinates, rail_platforms, route_stops, shapes};
 use jr_formats::geodata::synonyms;
 use jr_geo::names::Analyzer;
 use jr_geo::routing::ContextCache;
@@ -258,6 +258,17 @@ pub fn czptt(spec: &CzpttSpec, options: &RunOptions) -> Result<(), BuildError> {
     pass(&mut timetable, edits, &precedence, &mut diagnostics)?;
     stages.done("coordinates");
 
+    let rail_platforms = match &sources.tracks {
+        Some(rows) => {
+            let (edits, summary) =
+                rail_platforms::rail_platforms(&timetable, rows, &mut diagnostics);
+            pass(&mut timetable, edits, &precedence, &mut diagnostics)?;
+            stages.done("rail platforms");
+            Some(summary)
+        }
+        None => None,
+    };
+
     let edits = jr_czptt::connections::nad_connections(&timetable, &rail_policy, &mut diagnostics);
     pass(&mut timetable, edits, &precedence, &mut diagnostics)?;
     stages.done("replacement-bus connections");
@@ -329,6 +340,7 @@ pub fn czptt(spec: &CzpttSpec, options: &RunOptions) -> Result<(), BuildError> {
         extra_sections: [
             Some(("rail".to_owned(), section(&compiled.summary))),
             Some(("coordinates".to_owned(), section(&coordinates))),
+            rail_platforms.map(|summary| ("rail_platforms".to_owned(), section(&summary))),
             Some(("route_stop_order".to_owned(), section(&route_stop_order))),
             route_shapes.map(|summary| ("route_shapes".to_owned(), section(&summary))),
             (!train_key_summaries.is_empty()).then(|| {

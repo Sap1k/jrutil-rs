@@ -786,3 +786,53 @@ fn claims_and_restrictions_follow_their_trips_and_route_stops() {
         "3"
     );
 }
+
+#[test]
+fn a_board_platform_no_call_boards_at_is_published_with_its_station() {
+    let mut fixture = fixture();
+    let t = &mut fixture.t;
+    let horizon = t.horizon;
+    let board = |t: &mut Timetable, code: &str, platform: &str| {
+        let place = t
+            .places
+            .iter()
+            .find(|(_, place)| place.id == czptt::station("CZ", code))
+            .unwrap()
+            .0;
+        let point = t.boarding_points.push(BoardingPoint {
+            id: czptt::board_point(&t.places[place].id, Some(platform), None),
+            place,
+            kind: BoardingPointKind::Platform,
+            public_code: Some(platform.into()),
+            source_code: None,
+            source_name: None,
+            description: None,
+            position: None,
+            wheelchair_boarding: Tristate::Unknown,
+        });
+        t.keys.push(SourceKey {
+            namespace: Namespace::SR70_BOARD,
+            identifier: format!("{code}:{platform}:-").into(),
+            entity: Entity::BoardingPoint(point),
+            valid_from: horizon.start(),
+            valid_to: horizon.end(),
+            binding: BindingMethod::Identity,
+        });
+        t.boarding_points[point].id.to_string()
+    };
+    // Alfa is served; 54324 only by a cancelled trip.
+    let served = board(t, "54321", "4");
+    let unserved = board(t, "54324", "2");
+    assert_eq!(t.check(), []);
+    let tables = relations(t, &options()).unwrap();
+    let locations = texts(relation(&tables, "location"), "location_id");
+    assert!(locations.contains(&Some(served)));
+    assert!(!locations.contains(&Some(unserved)));
+    let keys = texts(relation(&tables, "source_key"), "identifier");
+    assert!(keys.contains(&Some("54321:4:-".into())));
+    assert!(!keys.contains(&Some("54324:2:-".into())));
+
+    let root = out("board");
+    write_package(t, &diagnostics(), &options(), &root).unwrap();
+    assert_eq!(validate(&Package::open(&root).unwrap()).unwrap(), []);
+}

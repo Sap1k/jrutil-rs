@@ -258,7 +258,9 @@ mod tests {
     #[test]
     fn embedded_contract_loads_with_every_relation_and_key() {
         let contract = contract();
-        assert_eq!((contract.major, contract.minor), (5, 5));
+        // 5.6: station board platforms and tracks (CZPTT-R125).
+        assert_eq!(contract.namespaces["sr70:board"].entity_kind, "location");
+        assert_eq!((contract.major, contract.minor), (5, 6));
         assert_eq!(contract.relations.len(), 19);
         assert_eq!(contract.relations[0].name, "agency");
 
@@ -296,7 +298,7 @@ mod tests {
             contract.namespaces["delfi:gtfs_trip_id"].entity_kind,
             "trip"
         );
-        assert_eq!((contract.major, contract.minor), (5, 5));
+        assert_eq!((contract.major, contract.minor), (5, 6));
     }
 
     #[test]

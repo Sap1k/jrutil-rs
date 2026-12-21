@@ -47,7 +47,7 @@ def fetch(root: Path, year: int) -> int:
     runtime = load_runtime_config(None)
     sources = root / "czptt" / "full"
     sources.mkdir(parents=True, exist_ok=False)
-    inventory = oc.discover_remote_inventory(oc.DEFAULT_SOURCE_BASE_URL, year)
+    inventory = oc.discover_remote_inventory(oc.DEFAULT_SOURCE_BASE_URL, [year])
     downloader = oc._HttpSourceDownloader(sources, runtime.czptt_source_cache_dir / str(year))
     try:
         with concurrent.futures.ThreadPoolExecutor(oc.DEFAULT_DOWNLOAD_CONNECTIONS) as executor:
