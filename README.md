@@ -47,3 +47,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
+
+## Licence
+
+AGPL-3.0-only, like the JrUtil it is a rewrite of. You're welcome to fork it; the Oběhy name, logo and
+symbol are not covered by the licence, so please use your own.

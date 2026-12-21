@@ -26,7 +26,8 @@ pub use package::{CsvTable, Package};
 pub use table::{Column, StrColumn, StrColumnBuilder, Table};
 pub use validate::{Finding, validate};
 pub use write::{
-    FeedInfo, PublishError, PublishOptions, SourceEntry, relations, write_package, write_relation,
+    Attribution, FeedInfo, PublishError, PublishOptions, SourceEntry, relations, write_package,
+    write_relation,
 };
 
 /// Parquet `date32` day numbers, for writers and tests: days since 1970-01-01.

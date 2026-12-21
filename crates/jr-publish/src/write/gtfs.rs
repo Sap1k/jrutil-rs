@@ -1,5 +1,5 @@
 //! `gtfs.zip`: the projection of the serving relations (serving.md section 9), plus
-//! `feed_info.txt` from the options.
+//! `feed_info.txt` and `attributions.txt` from the options.
 //!
 //! Entries flat and in ordinal name order, Deflate at the fastest level, every entry dated
 //! 1980-01-01 00:00:00 and marked as made on Unix; CSV in UTF-8 with LF line ends and every
@@ -213,6 +213,31 @@ pub fn write(
             copy(agency, "email")?,
         ],
     )?;
+
+    if !options.attributions.is_empty() {
+        let rows: Vec<Vec<String>> = options
+            .attributions
+            .iter()
+            .map(|credit| {
+                vec![
+                    credit.sources.first().cloned().unwrap_or_default(),
+                    credit.organization_name.clone(),
+                    "1".to_owned(),
+                    credit.url.clone(),
+                ]
+            })
+            .collect();
+        archive.rows(
+            "attributions.txt",
+            &[
+                "attribution_id",
+                "organization_name",
+                "is_producer",
+                "attribution_url",
+            ],
+            &rows,
+        )?;
+    }
 
     let calendar = table(tables, "service_calendar")?;
     let Column::Int16(masks) = column(calendar, "weekday_mask")? else {

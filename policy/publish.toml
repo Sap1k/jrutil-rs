@@ -13,3 +13,26 @@ approximate_suffix = " [?]"
 # ignores trip-to-trip transfers. So a timed transfer between two boarding points is written to
 # GTFS as a zero-minute stop pair. The serving relation keeps the transfer between the trips.
 gtfs_timed_transfers_as_stop_pairs = true
+
+# GTFS attributions.txt: whom a package credits when it holds data from one of `sources` (an
+# overlay's source ID, the key namespace of the through runs' foreign feed, or `openstreetmap`,
+# which every package uses for stops and shapes). The national exports need no credit.
+[[attributions]]
+sources = ["pid-gtfs"]
+organization_name = "Pražská integrovaná doprava (ROPID)"
+url = "https://pid.cz/o-systemu/opendata/"
+
+[[attributions]]
+sources = ["ids-jmk-gtfs"]
+organization_name = "IDS JMK (KORDIS JMK)"
+url = "https://www.idsjmk.cz/"
+
+[[attributions]]
+sources = ["delfi-gtfs", "delfi"]
+organization_name = "DELFI e.V."
+url = "https://www.delfi.de/"
+
+[[attributions]]
+sources = ["openstreetmap"]
+organization_name = "OpenStreetMap contributors"
+url = "https://www.openstreetmap.org/copyright"

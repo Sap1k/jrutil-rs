@@ -1675,6 +1675,17 @@ depends on it). "Pinned by" names tests in `jrutil.tests/ServingContractTests.fs
 - Constants: `sr70:board`.
 - Verdict: new in the rewrite (contract 5.6).
 
+**SERVING-R064 A package credits the sources it holds data from**
+- What: GTFS `attributions.txt`, one producer row per credited source the build used. Every
+  package credits OpenStreetMap; the road package also its overlay sources and the through runs'
+  foreign feed, the filtered feed only the latter (it is copied off before the overlay).
+- Where: `pipeline.rs` `credits`; `jr-publish` `write/gtfs.rs`.
+- Why: PID and DELFI publish under CC BY, and IDS JMK is credited the same way;
+  stops no catalogue places and the route shapes come from OpenStreetMap.
+- Pinned by: `serving_r064_a_package_credits_the_sources_it_is_told_to`.
+- Constants: `policy/publish.toml` `[[attributions]]`.
+- Verdict: new in the rewrite; metadata, so the serving contract is unchanged.
+
 **SERVING-R062 Sequence ordering contract of the writers**
 - What: `trip_call` and `shape_point` writers require ordinal-sorted input and throw otherwise.
 - Where: `TripCallWriter.Append`, `writeOrderedShapes`.

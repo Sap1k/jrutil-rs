@@ -49,6 +49,8 @@ pub struct PublishOptions {
     pub sources: Vec<SourceEntry>,
     /// GTFS `feed_info.txt` constants.
     pub feed_info: FeedInfo,
+    /// GTFS `attributions.txt`, in this order; no file when empty.
+    pub attributions: Vec<Attribution>,
     /// Appended to the name of a place with an estimated position and to its boarding points'
     /// names (`" [?]"`).
     pub approximate_suffix: String,
@@ -73,6 +75,16 @@ pub struct FeedInfo {
     pub publisher_url: String,
     pub lang: String,
     pub contact_email: Option<String>,
+}
+
+/// Whose data the package holds and has to credit.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attribution {
+    /// The sources whose use calls for this credit; the first is the `attribution_id`.
+    pub sources: Vec<String>,
+    pub organization_name: String,
+    pub url: String,
 }
 
 /// The 19 relations in contract order, each sorted by primary key. Pure.

@@ -13,8 +13,8 @@ use jr_model::{
     Timetable,
 };
 use jr_publish::{
-    Column, FeedInfo, Package, PublishError, PublishOptions, SourceEntry, Table, relations,
-    validate, write_package,
+    Attribution, Column, FeedInfo, Package, PublishError, PublishOptions, SourceEntry, Table,
+    relations, validate, write_package,
 };
 
 const PATH: &str = "Pa:0054:--KADR012345:00:2026";
@@ -34,6 +34,7 @@ fn options() -> PublishOptions {
             lang: "cs".into(),
             contact_email: None,
         },
+        attributions: Vec::new(),
         approximate_suffix: " [?]".into(),
         gtfs_timed_transfers_as_stop_pairs: false,
         extra_sections: vec![("route_stop_order".into(), serde_json::json!({ "slots": 3 }))],
@@ -523,6 +524,30 @@ fn the_written_package_is_valid() {
             "czptt:20261120T140940",
             ""
         ]]
+    );
+}
+
+#[test]
+fn serving_r064_a_package_credits_the_sources_it_is_told_to() {
+    let fixture = fixture();
+    let plain = out("uncredited");
+    write_package(&fixture.t, &diagnostics(), &options(), &plain).unwrap();
+    let package = Package::open(&plain).unwrap();
+    assert!(package.gtfs("attributions.txt").is_err());
+
+    let mut options = options();
+    options.attributions = vec![Attribution {
+        sources: vec!["delfi-gtfs".into(), "delfi".into()],
+        organization_name: "DELFI e.V.".into(),
+        url: "https://www.delfi.de/".into(),
+    }];
+    let credited = out("credited");
+    write_package(&fixture.t, &diagnostics(), &options, &credited).unwrap();
+    let package = Package::open(&credited).unwrap();
+    assert_eq!(validate(&package).unwrap(), []);
+    assert_eq!(
+        package.gtfs("attributions.txt").unwrap().rows,
+        [["delfi-gtfs", "DELFI e.V.", "1", "https://www.delfi.de/"]]
     );
 }
 

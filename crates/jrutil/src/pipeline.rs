@@ -14,7 +14,7 @@ use jr_geo::towns::TownPositions;
 use jr_jdf::{assemble, fix, merge};
 use jr_model::edit::{ApplyError, Precedence};
 use jr_model::{Coord, Diagnostics, Edits, Timetable, apply};
-use jr_publish::write::{FeedInfo, PublishOptions, SourceEntry, write_package};
+use jr_publish::write::{Attribution, FeedInfo, PublishOptions, SourceEntry, write_package};
 use jr_publish::{Package, validate};
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -80,6 +80,23 @@ struct PublishPolicy {
     contact_email: Option<String>,
     approximate_suffix: String,
     gtfs_timed_transfers_as_stop_pairs: bool,
+    attributions: Vec<Attribution>,
+}
+
+/// The credit every package owes: stops no catalogue places, and the shapes.
+const OPENSTREETMAP: &str = "openstreetmap";
+
+/// The credits a package owes for the `used` sources and OpenStreetMap, in policy order.
+fn credits(all: &[Attribution], used: &[&str]) -> Vec<Attribution> {
+    all.iter()
+        .filter(|credit| {
+            credit
+                .sources
+                .iter()
+                .any(|s| s == OPENSTREETMAP || used.contains(&s.as_str()))
+        })
+        .cloned()
+        .collect()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -335,6 +352,8 @@ pub fn czptt(spec: &CzpttSpec, options: &RunOptions) -> Result<(), BuildError> {
             lang: publish.lang,
             contact_email: publish.contact_email,
         },
+        // The regional feeds only name trains' keys here, and the GTFS holds no keys.
+        attributions: credits(&publish.attributions, &[]),
         approximate_suffix: publish.approximate_suffix,
         gtfs_timed_transfers_as_stop_pairs: publish.gtfs_timed_transfers_as_stop_pairs,
         extra_sections: [
@@ -685,6 +704,17 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
             payload_kind: Some(kind.to_owned()),
         });
     }
+    // The filtered feed is copied off before the overlay but after the through runs.
+    let of_through_runs: Vec<&str> = spec
+        .through_runs
+        .iter()
+        .map(|through| through.key_namespace.as_str())
+        .collect();
+    let used: Vec<&str> = overlay_sources
+        .iter()
+        .map(|(source_id, _)| source_id.as_str())
+        .chain(of_through_runs.iter().copied())
+        .collect();
     let mut policies = JDF_POLICIES.to_vec();
     if spec.through_runs.is_some() {
         policies.push("overlay/through-runs.toml");
@@ -699,6 +729,7 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
             lang: publish.lang,
             contact_email: publish.contact_email,
         },
+        attributions: credits(&publish.attributions, &used),
         approximate_suffix: publish.approximate_suffix,
         gtfs_timed_transfers_as_stop_pairs: publish.gtfs_timed_transfers_as_stop_pairs,
         extra_sections: [
@@ -733,6 +764,10 @@ pub fn jdf(spec: &JdfSpec, options: &RunOptions) -> Result<(), BuildError> {
     stages.done("validate");
 
     if let Some(filtered) = &spec.filtered {
+        let options = PublishOptions {
+            attributions: credits(&publish.attributions, &of_through_runs),
+            ..options
+        };
         filtered_feed(
             before_overlay.unwrap_or(timetable),
             &lines,
