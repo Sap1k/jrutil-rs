@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Source hash
         id: src
@@ -39,7 +39,7 @@ jobs:
         run: echo "hash=$(git ls-files -s "$SRC" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Dependency cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.SRC }}/deps
           key: route-shapes-deps-v1-${{ hashFiles('route-shapes/.pkg.lock') }}

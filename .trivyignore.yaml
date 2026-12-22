@@ -1,0 +1,10 @@
+# Accepted vulnerabilities (.github/workflows/security.yml). CI rejects an entry without a
+# `statement` (why it does not affect us, or why it has to wait) or without `expired_at`; once
+# that date passes, the finding fails the build again.
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths: [Cargo.lock]
+#     statement: Only reachable through the HTTP client, which we do not build.
+#     expired_at: 2026-12-31
+vulnerabilities: []

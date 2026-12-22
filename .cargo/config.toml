@@ -1,0 +1,5 @@
+# Supply-chain rule: no crate version enters Cargo.lock until it has been public for 7 days.
+# To let one security fix through earlier, run once with an override and say so in the commit:
+#   cargo --config 'registry.global-min-publish-age="0"' update -p <crate> --precise <version>
+[registry]
+global-min-publish-age = "7 days"

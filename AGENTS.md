@@ -76,6 +76,16 @@ cargo test --workspace
 
 Use your own `CARGO_TARGET_DIR` when another build may be running.
 
+## Dependencies
+
+- No version enters a lockfile until it has been public for 7 days: `.cargo/config.toml` for
+  crates, `[tool.uv] exclude-newer` for `tools/posts`, the cooldown in `.github/dependabot.yml`.
+  The exception is a fix for a known vulnerability, which goes in at once.
+  Actions are pinned to a commit SHA, with the version in a comment.
+- A known vulnerability of medium severity or above with a fix available turns CI red
+  (`.github/workflows/security.yml`). An exception goes in `.trivyignore.yaml` with a reason and
+  an expiry date.
+
 ## Commits
 
 Coarse conventional commits to `main` (`feat(czptt): …`). Follow-up fixes are folded into the
