@@ -5,7 +5,7 @@ Route-shapes companion of the compiler's route-shapes phase (`[czptt.shapes]`, `
 `docs/rules/serving.md` sections 8.2 and 8.3; Oběhy `BASE_PLAN.md` section 17). It is C++ because
 osr is; Oběhy runs `extract` to build the graph, the compiler runs `route`. It map-matches the
 phase's stop patterns onto OSM with [osr](https://github.com/motis-project/osr), MOTIS's router,
-pinned in `.pkg` to the commit MOTIS v2.11.0 uses. `pkg` resolves the dependencies into `deps/`
+pinned in `.pkg` to the commit MOTIS v2.11.4 uses. `pkg` resolves the dependencies into `deps/`
 (ignored) and records them in `.pkg.lock` (committed).
 
 ```text
